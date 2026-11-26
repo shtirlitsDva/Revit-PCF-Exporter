@@ -8,6 +8,19 @@ namespace Norsyn.Instruments.Application;
 // Instruments-SHARED implement them; every Revit call they make goes through the one ExternalEvent dispatcher
 // (spec, architecture: the windows never call the Revit API directly).
 
+/// <summary>
+/// The dispatcher's own failures: Revit did not run the job (busy), or the job threw something unexpected. Either says
+/// nothing about the model, so the placement run never reads one as "this does not fit" (review, 2026-11-26).
+/// </summary>
+public static class DispatcherErrors
+{
+    public const string Busy = "revit.busy";
+
+    public const string Unexpected = "revit.unexpected";
+
+    public static bool Contains(InstrumentsError error) => error.Code is Busy or Unexpected;
+}
+
 /// <summary>The active Revit model, as the family check and the editor's pickers need it.</summary>
 public interface IModelSource
 {

@@ -58,6 +58,23 @@ public static class PipeFit
         return UnitResult.Success<InstrumentsError>();
     }
 
+    /// <summary>
+    /// Revit is idle while the panel waits for Place here, so the pipe may have been moved, turned, reversed, resized or
+    /// shortened past the pick since then (review, 2026-11-26). The chains are built from the picked frame, so any of
+    /// those means pick again. <paramref name="now"/> is the pipe as it is now, framed where the pick projects onto it.
+    /// </summary>
+    public static UnitResult<InstrumentsError> Unchanged(PipeFrame picked, PipeFrame now) =>
+        (now.Origin - picked.Origin).Length <= ToleranceMm
+        && now.Axis.Dot(picked.Axis) >= MinAxisCosine
+        && Math.Abs(now.OuterRadiusMm - picked.OuterRadiusMm) <= RadiusToleranceMm
+            ? UnitResult.Success<InstrumentsError>()
+            : InstrumentsError.Validation("pipe.changed", "The pipe changed since it was picked (moved, turned, resized or shortened). Pick it again.");
+
+    /// <summary>cos of ≈ 0.008°: the same draw direction, give or take rounding.</summary>
+    private const double MinAxisCosine = 1 - 1e-8;
+
+    private const double RadiusToleranceMm = 0.05;
+
     private static InstrumentsError PastEnd(MemberPlacement member, double mm, AlongPipe end) =>
         InstrumentsError.Validation("fit.pipeend",
             $"{member.Instrument.Tag.Value} would reach {Math.Ceiling(Math.Round(mm, 3)):0} mm past the {Name(end)} end of this pipe.");

@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Threading.Tasks;
 using Autodesk.Revit.UI;
 using CSharpFunctionalExtensions;
+using Norsyn.Instruments.Application;
 using Norsyn.Instruments.Domain;
 
 namespace Norsyn.Instruments.Revit;
@@ -38,7 +39,7 @@ public sealed class RevitDispatcher : IRevitDispatcher, IExternalEventHandler, I
             }
             catch (Exception ex)
             {
-                done.TrySetResult(InstrumentsError.Revit("revit.unexpected", $"Unexpected error in Revit ({ex.GetType().Name}): {ex.Message}"));
+                done.TrySetResult(InstrumentsError.Revit(DispatcherErrors.Unexpected,$"Unexpected error in Revit ({ex.GetType().Name}): {ex.Message}"));
             }
         });
         queue.Enqueue(job);
@@ -46,7 +47,7 @@ public sealed class RevitDispatcher : IRevitDispatcher, IExternalEventHandler, I
         if (request is ExternalEventRequest.Denied or ExternalEventRequest.TimedOut)
         {
             job.Cancel(); // reported as failed, so it must not run later with the next accepted request
-            done.TrySetResult(InstrumentsError.Revit("revit.busy", $"Revit refused the request ({request}). Try again when Revit is idle."));
+            done.TrySetResult(InstrumentsError.Revit(DispatcherErrors.Busy,$"Revit refused the request ({request}). Try again when Revit is idle."));
         }
         return done.Task;
     }

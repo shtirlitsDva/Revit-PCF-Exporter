@@ -269,9 +269,127 @@ public sealed class PlacementRunTests
         await Finish(run);
     }
 
+    [Fact]
+    public async Task Place_here_on_the_lean_Revit_refused_builds_nothing()
+    {
+        // Review, 2026-11-26: the preview hid the refused lean, but Place here built it anyway.
+        var steps = new FakeSteps
+        {
+            Capture = (lean, _) => lean == AlongPipe.Upstream
+                ? InstrumentsError.Revit("chain.takeoff", "Revit refused the takeoff.")
+                : UnitResult.Success<InstrumentsError>(),
+        };
+        steps.Picks.Enqueue(LongPipe());
+        var jig = new FakeJig();
+        Task<Result<PlacementOutcome, InstrumentsError>> run =
+            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+
+        jig.FlipLean();
+        jig.PressPlace();
+
+        Assert.Equal(0, Ok(await Finish(run)).Placed);
+        Assert.Empty(steps.Builds);
+        Assert.Contains(StatusLine.Warn("Leaning that way does not fit here: Revit refused the takeoff. Pick another point on a pipe, or press Esc to stop."), jig.Reports);
+    }
+
+    [Fact]
+    public async Task A_busy_Revit_at_the_capture_is_not_taken_for_a_row_that_runs_off_the_pipe()
+    {
+        // Review, 2026-11-26: a refused dispatcher job turned the row round with a false "does not fit that way".
+        int calls = 0;
+        var steps = new FakeSteps
+        {
+            Capture = (_, _) => ++calls == 1
+                ? InstrumentsError.Revit(DispatcherErrors.Busy, "Revit refused the request (Denied). Try again when Revit is idle.")
+                : UnitResult.Success<InstrumentsError>(),
+        };
+        steps.Picks.Enqueue(LongPipe());
+        var jig = new FakeJig();
+
+        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Row(), jig)));
+
+        Assert.Equal(0, outcome.Placed);
+        Assert.Single(steps.Captures); // no retry the other way
+        Assert.Empty(jig.RowDirections);
+        Assert.DoesNotContain(steps.Calls, c => c.StartsWith("show"));
+        Assert.Contains(StatusLine.Warn("Revit refused the request (Denied). Try again when Revit is idle. Pick another point on a pipe, or press Esc to stop."), jig.Reports);
+    }
+
+    [Fact]
+    public async Task A_busy_Revit_at_the_other_lean_fails_the_pick_instead_of_marking_the_lean_unfit()
+    {
+        var steps = new FakeSteps
+        {
+            Capture = (lean, _) => lean == AlongPipe.Upstream
+                ? InstrumentsError.Revit(DispatcherErrors.Busy, "Revit refused the request (TimedOut). Try again when Revit is idle.")
+                : UnitResult.Success<InstrumentsError>(),
+        };
+        steps.Picks.Enqueue(LongPipe());
+        var jig = new FakeJig();
+
+        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig)));
+
+        Assert.Equal(0, outcome.Placed);
+        Assert.DoesNotContain(steps.Calls, c => c.StartsWith("show"));
+        Assert.Contains(StatusLine.Warn("Revit refused the request (TimedOut). Try again when Revit is idle. Pick another point on a pipe, or press Esc to stop."), jig.Reports);
+    }
+
+    [Fact]
+    public async Task Stop_during_a_capture_captures_and_draws_nothing_more_and_says_nothing()
+    {
+        var steps = new FakeSteps { HoldCapture = true };
+        steps.Picks.Enqueue(LongPipe());
+        var jig = new FakeJig();
+        Task<Result<PlacementOutcome, InstrumentsError>> run =
+            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+
+        jig.PressStop();
+        steps.ReleaseCapture();
+
+        Assert.Equal(0, Ok(await Finish(run)).Placed);
+        Assert.Single(steps.Captures); // the other lean was not captured
+        Assert.DoesNotContain(steps.Calls, c => c.StartsWith("show"));
+        Assert.Empty(jig.Reports);
+        Assert.Equal("hide", steps.Calls[^1]);
+    }
+
+    [Fact]
+    public async Task A_flip_during_the_capture_is_shown_once_the_capture_is_done()
+    {
+        var steps = new FakeSteps { HoldCapture = true };
+        steps.Picks.Enqueue(LongPipe());
+        var jig = new FakeJig();
+        Task<Result<PlacementOutcome, InstrumentsError>> run =
+            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+
+        jig.FlipLean(); // nothing listens yet: the pose changes, nothing is drawn
+        Assert.DoesNotContain(steps.Calls, c => c.StartsWith("show"));
+        steps.ReleaseCapture(); // the start lean; the other lean's capture starts at once
+        Assert.Equal(2, steps.Captures.Count);
+        steps.ReleaseCapture();
+
+        Assert.Equal("show Upstream", steps.Calls.First(c => c.StartsWith("show")));
+        jig.PressStop();
+        await Finish(run);
+    }
+
     private sealed class FakeSteps : IPlacementSteps
     {
         private Maybe<TaskCompletionSource<Result<PipePick, InstrumentsError>>> held = Maybe<TaskCompletionSource<Result<PipePick, InstrumentsError>>>.None;
+        private Maybe<(TaskCompletionSource<UnitResult<InstrumentsError>> Done, UnitResult<InstrumentsError> Result)> heldCapture =
+            Maybe<(TaskCompletionSource<UnitResult<InstrumentsError>>, UnitResult<InstrumentsError>)>.None;
+        /// <summary>
+        /// Each capture waits for <see cref="ReleaseCapture"/>, so a test can act between the jobs. The release runs the
+        /// loop on in the test's own thread, up to its next wait, as Revit's UI thread would.
+        /// </summary>
+        public bool HoldCapture { get; init; }
+
+        public void ReleaseCapture()
+        {
+            (TaskCompletionSource<UnitResult<InstrumentsError>> done, UnitResult<InstrumentsError> result) = heldCapture.Value;
+            heldCapture = Maybe<(TaskCompletionSource<UnitResult<InstrumentsError>>, UnitResult<InstrumentsError>)>.None;
+            done.SetResult(result);
+        }
 
         public Queue<PipePick> Picks { get; } = new();
 
@@ -326,7 +444,11 @@ public sealed class PlacementRunTests
         public Task<UnitResult<InstrumentsError>> CaptureAsync(AlongPipe lean, IReadOnlyList<MemberPlacement> members)
         {
             Captures.Add((lean, members));
-            return Task.FromResult(Capture(lean, members));
+            if (!HoldCapture)
+                return Task.FromResult(Capture(lean, members));
+            var done = new TaskCompletionSource<UnitResult<InstrumentsError>>();
+            heldCapture = (done, Capture(lean, members));
+            return done.Task;
         }
 
         public Task<UnitResult<InstrumentsError>> ShowAsync(AlongPipe lean, IReadOnlyList<MemberFrame> frames) => Done($"show {lean}");

@@ -131,10 +131,13 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
   on every row or lean flip (no preview and "PT would reach 58 mm past the downstream end of this pipe. Flip back to
   place."), and before placing (refused, nothing built). The other lean is captured WITHOUT the check, because whether
   it fits depends on the row direction it is shown with; it is judged at the live pose (review, 2026-11-26: a failure
-  cached at the start direction was replayed after a row flip with a false reason). The build job checks once more
-  against the pipe as it is then, because Revit is idle while the panel waits and the pipe may have been moved or
-  shortened ("The pipe changed since it was picked (moved or shortened). Pick it again."). A turn around the pipe never
-  moves a takeoff along it, so it needs no check.
+  cached at the start direction was replayed after a row flip with a false reason). Place here refuses a pose that the
+  preview refuses, for either reason (`PosePreview.Placeable`). The build job checks once more against the pipe as it is
+  then, because Revit is idle while the panel waits and the pipe may have been moved, turned, reversed, resized or
+  shortened past the pick (`PipeFit.Unchanged`: "The pipe changed since it was picked (moved, turned, resized or
+  shortened). Pick it again."). A dispatcher failure (Revit busy, or an unexpected exception in the job) says nothing
+  about the fit: it never triggers the row retry and never marks the other lean as unfit; the pick fails with it. A
+  turn around the pipe never moves a takeoff along it, so it needs no check.
 - **Placement run state:** the panel counts as placing from the Place click until the run ends (also while Revit waits
   for the first pipe pick): Place and the list are disabled, the panel refuses to close, Stop works at every pick. The
   jig's status line (with its kind: info / warning) is the panel's one status line while the jig shows; what the panel

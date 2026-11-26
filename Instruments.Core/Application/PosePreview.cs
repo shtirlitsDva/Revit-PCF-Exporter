@@ -45,15 +45,17 @@ public sealed class PosePreview
     /// <summary>A turn around the pipe: the same capture at the new frames (a turn never moves a takeoff along the pipe).</summary>
     public IReadOnlyList<MemberFrame> ForAngle(JigPose pose) => FramesOf(MembersAt(pose));
 
+    /// <summary>
+    /// Whether this pose may be placed: its takeoffs land on the pipe (Revit would build them in the air) and Revit
+    /// accepted its lean's capture. The preview shows nothing for a pose that fails here, and Place here refuses it.
+    /// </summary>
+    public UnitResult<InstrumentsError> Placeable(JigPose pose) => Placeable(pose, MembersAt(pose));
+
     /// <summary>The start of a pick, or a lean or row flip: which capture to show, or nothing and the reason.</summary>
     public PreviewStep ForShape(JigPose pose, Action<StatusLine> report)
     {
         IReadOnlyList<MemberPlacement> members = MembersAt(pose);
-        AlongPipe captured = byLean.TryFind(pose.Lean).Match(_ => pose.Lean, () => byLean.Keys.Single());
-        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Pipe.Frame, Pipe.Span);
-        UnitResult<InstrumentsError> shown = fit.IsFailure
-            ? fit
-            : byLean[captured].MapError(error => error with { Message = $"Leaning that way does not fit here: {error.Message}" });
+        UnitResult<InstrumentsError> shown = Placeable(pose, members);
         if (shown.IsFailure)
         {
             warned = true;
@@ -65,8 +67,19 @@ public sealed class PosePreview
             warned = false; // flipped back: the warning no longer applies
             report(StatusLine.Info("This fits. Place it, or turn it first."));
         }
-        return new ShowCapture(captured, FramesOf(members));
+        return new ShowCapture(CaptureOf(pose), FramesOf(members));
     }
+
+    private UnitResult<InstrumentsError> Placeable(JigPose pose, IReadOnlyList<MemberPlacement> members)
+    {
+        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Pipe.Frame, Pipe.Span);
+        return fit.IsFailure
+            ? fit
+            : byLean[CaptureOf(pose)].MapError(error => error with { Message = $"Leaning that way does not fit here: {error.Message}" });
+    }
+
+    /// <summary>The lean whose capture serves this pose: its own, or the only one when no member is inclined.</summary>
+    private AlongPipe CaptureOf(JigPose pose) => byLean.ContainsKey(pose.Lean) ? pose.Lean : byLean.Keys.Single();
 
     private IReadOnlyList<MemberFrame> FramesOf(IReadOnlyList<MemberPlacement> members) =>
         [.. members.Select(m => MemberFrame.Of(m, Pipe.Frame))];

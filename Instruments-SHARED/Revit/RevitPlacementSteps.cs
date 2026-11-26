@@ -10,7 +10,6 @@ using Norsyn.Instruments.Domain;
 using Norsyn.Instruments.Geometry;
 using Norsyn.Instruments.Presentation;
 using Norsyn.Instruments.Revit.Preview;
-using Units = Norsyn.Instruments.Geometry.Units;
 
 namespace Norsyn.Instruments.Revit;
 
@@ -39,6 +38,8 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
             captures.Clear();
             picked = Maybe<PipeOnModel>.None;
             app.ActiveUIDocument?.RefreshActiveView();
+            if (stopped())
+                return (PipePick)PickCancelled.Instance; // a Stop while the view redrew found no pick to cancel (review)
             picking = true;
             try
             {
@@ -103,23 +104,30 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
         });
 
     public async Task<UnitResult<InstrumentsError>> BuildAsync(string undoName, IReadOnlyList<MemberPlacement> members) =>
-        Unit(await dispatcher.InvokeAsync(app => Host()
-            .Bind(on => StillFits(on.Pipe, on.Host, members).Map(() => on))
-            .Bind(on => Build(on.Pipe, on.Host, undoName, members))));
+        Unit(await dispatcher.InvokeAsync(app =>
+        {
+            preview.Hide(); // the placed chains replace it; a refusal below leaves no stale preview either
+            return Host()
+                .Bind(on => StillFits(on.Pipe, on.Host, members).Map(() => on))
+                .Bind(on => Build(on.Pipe, on.Host, undoName, members));
+        }));
 
     /// <summary>
-    /// Revit is idle while the panel waits for Place here, so the pipe may have been moved or shortened since the pick:
-    /// the members are checked again against the pipe as it is now (review, 2026-11-26).
+    /// Revit is idle while the panel waits for Place here, so the pipe may have changed since the pick
+    /// (<see cref="PipeFit.Unchanged"/>); if not, the members are checked against how far it reaches now (review, 2026-11-26).
     /// </summary>
     private static UnitResult<InstrumentsError> StillFits(PipeOnModel on, Pipe host, IReadOnlyList<MemberPlacement> members)
     {
         Result<(Line Line, double OuterRadiusMm), InstrumentsError> straight = RevitModel.StraightPipe(host);
         if (straight.IsFailure)
             return straight.Error;
-        IntersectionResult onLine = straight.Value.Line.Project(RevitModel.ToXyz(on.Pipe.Frame.Origin));
-        if (Units.FeetToMm(onLine.Distance) > 0.5)
-            return InstrumentsError.Validation("pipe.changed", "The pipe changed since it was picked (moved or shortened). Pick it again.");
-        Result<PipeSpan, InstrumentsError> span = RevitModel.SpanOf(straight.Value.Line, onLine.XYZPoint);
+        Line line = straight.Value.Line;
+        if (line.Project(RevitModel.ToXyz(on.Pipe.Frame.Origin)) is not { } projected) // the API's null: no projection
+            return InstrumentsError.Validation("pipe.changed", "The pipe changed since it was picked. Pick it again.");
+        Result<PipeSpan, InstrumentsError> span =
+            PipeFrame.Create(RevitModel.ToVec(projected.XYZPoint), RevitModel.ToDirection(line.Direction), straight.Value.OuterRadiusMm)
+                .Bind(now => PipeFit.Unchanged(on.Pipe.Frame, now).Map(() => 0))
+                .Bind(_ => RevitModel.SpanOf(line, projected.XYZPoint));
         return span.IsFailure ? span.Error : PipeFit.Check(members, on.Pipe.Frame, span.Value);
     }
 
@@ -222,9 +230,8 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
     }
 
     /// <summary>Step 4: the real chains as ONE undo step; a failure rolls everything back.</summary>
-    private Result<int, InstrumentsError> Build(PipeOnModel on, Pipe host, string undoName, IReadOnlyList<MemberPlacement> members)
+    private static Result<int, InstrumentsError> Build(PipeOnModel on, Pipe host, string undoName, IReadOnlyList<MemberPlacement> members)
     {
-        preview.Hide();
         Document doc = on.Document;
         using var group = new TransactionGroup(doc, undoName);
         UnitResult<InstrumentsError> groupStarted = RevitModel.Start(group, undoName);

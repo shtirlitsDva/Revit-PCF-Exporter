@@ -66,6 +66,27 @@ public sealed class PipeFitTests
         Assert.True(PipeFit.Check(members, Horizontal, Span(1000, 10.7)).IsSuccess);
     }
 
+    [Fact]
+    public void The_same_pipe_give_or_take_rounding_is_unchanged()
+    {
+        PipeFrame picked = Pipe(new Vec3(1, 0, 0), 57);
+        Assert.True(PipeFit.Unchanged(picked, Pipe(new Vec3(1, 1e-6, 0), 57.01, new Vec3(0.1, 0.2, 0))).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData("moved 1 mm sideways", 1, 0, 57, 1)]
+    [InlineData("turned 1°", 0.99984769515639127, 0.017452406437283512, 57, 0)]
+    [InlineData("reversed", -1, 0, 57, 0)]
+    [InlineData("resized to DN150", 1, 0, 84.15, 0)]
+    public void A_pipe_changed_since_the_pick_must_be_picked_again(string change, double axisX, double axisY, double outerRadiusMm, double originY)
+    {
+        // Review, 2026-11-26: the chains are built from the picked frame, so a resized pipe got them at the old wall.
+        PipeFrame now = Pipe(new Vec3(axisX, axisY, 0), outerRadiusMm, new Vec3(0, originY, 0));
+        UnitResult<InstrumentsError> unchanged = PipeFit.Unchanged(Pipe(new Vec3(1, 0, 0), 57), now);
+        Assert.True(unchanged.IsFailure, change);
+        Assert.Equal("pipe.changed", unchanged.Error.Code);
+    }
+
     [Theory]
     [InlineData(-1, 10)]
     [InlineData(10, double.NaN)]

@@ -68,11 +68,11 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     {
         CommitBy mode = pipe.CursorWorks && !run.PanelOnly ? commitBy : CommitBy.PanelButton;
         JigPose start = jig.Begin(request.Plan, pipe.Frame, mode, pipe.FlatOnScreen);
-        Result<PosePreview, InstrumentsError> shown = await ShowPreviewAsync(request.Plan, pipe, start, jig);
+        Result<PosePreview, InstrumentsError> shown = await ShowPreviewAsync(request.Plan, pipe, start, jig, run);
+        if (run.Stopped)
+            return false; // a Stop between the capture jobs: nothing more to say or draw
         if (shown.IsFailure)
             return Recovered(shown.Error, jig, run);
-        if (run.Stopped)
-            return false;
 
         Result<Maybe<JigPose>, InstrumentsError> committed = mode switch
         {
@@ -86,11 +86,10 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
             return false; // Esc or Stop
 
         JigPose pose = committed.Value.Value;
-        IReadOnlyList<MemberPlacement> members = shown.Value.MembersAt(pose);
-        UnitResult<InstrumentsError> fit = PipeFit.Check(members, pipe.Frame, pipe.Span); // Revit would build it in the air
-        if (fit.IsFailure)
-            return Recovered(fit.Error, jig, run);
-        UnitResult<InstrumentsError> built = await steps.BuildAsync(request.UndoName, members);
+        UnitResult<InstrumentsError> placeable = shown.Value.Placeable(pose); // off the pipe end, or a lean Revit refused
+        if (placeable.IsFailure)
+            return Recovered(placeable.Error, jig, run);
+        UnitResult<InstrumentsError> built = await steps.BuildAsync(request.UndoName, shown.Value.MembersAt(pose));
         if (built.IsFailure)
             return Recovered(built.Error, jig, run);
         jig.Committed(pipe.Frame, pose); // the pose that was placed, not a dial click since
@@ -121,15 +120,16 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     /// <summary>
     /// Step 2: capture the chains and show them. A plan with an inclined member is captured for both leans (a lean flip is
     /// not a rigid move of the capture). A row that does not fit along the pipe at the start direction is tried once the
-    /// other way.
+    /// other way, unless Revit did not run the capture at all (busy): that says nothing about the fit. After a Stop
+    /// nothing more is captured or drawn; the caller ends the pick.
     /// </summary>
-    private async Task<Result<PosePreview, InstrumentsError>> ShowPreviewAsync(PlacementPlan plan, PickedPipe pipe, JigPose start, IJigChannel jig)
+    private async Task<Result<PosePreview, InstrumentsError>> ShowPreviewAsync(PlacementPlan plan, PickedPipe pipe, JigPose start, IJigChannel jig, RunState run)
     {
-        Result<PosePreview, InstrumentsError> set = await CaptureLeansAsync(plan, pipe, start);
-        if (set.IsFailure && plan is RowPlan)
+        Result<PosePreview, InstrumentsError> set = await CaptureLeansAsync(plan, pipe, start, run);
+        if (set.IsFailure && plan is RowPlan && !run.Stopped && !DispatcherErrors.Contains(set.Error))
         {
             JigPose otherWay = start with { RowDirection = start.RowDirection.Flipped() };
-            Result<PosePreview, InstrumentsError> retry = await CaptureLeansAsync(plan, pipe, otherWay);
+            Result<PosePreview, InstrumentsError> retry = await CaptureLeansAsync(plan, pipe, otherWay, run);
             if (retry.IsSuccess)
             {
                 jig.UseRowDirection(otherWay.RowDirection);
@@ -139,6 +139,8 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
         }
         if (set.IsFailure)
             return set.Error;
+        if (run.Stopped)
+            return set;
         UnitResult<InstrumentsError> drawn = await ApplyAsync(set.Value.ForShape(jig.Pose, jig.Report));
         return drawn.IsFailure ? drawn.Error : set.Value;
     }
@@ -148,9 +150,11 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     /// takeoff past the pipe end), so a row that runs off the pipe fails here and is retried the other way. The other lean
     /// is captured too when a member is inclined, WITHOUT that check: whether it fits depends on the row direction it is
     /// shown with, so <see cref="PosePreview"/> judges it at the live pose. Only Revit refusing it is kept; then flipping
-    /// to it shows no preview and says why, and placing there is refused.
+    /// to it shows no preview and says why, and placing there is refused (<see cref="PosePreview.Placeable"/>). Revit not
+    /// running that capture at all (busy) fails the pick instead. After a Stop the other lean is not captured: the caller
+    /// ends the pick without using this preview.
     /// </summary>
-    private async Task<Result<PosePreview, InstrumentsError>> CaptureLeansAsync(PlacementPlan plan, PickedPipe pipe, JigPose start)
+    private async Task<Result<PosePreview, InstrumentsError>> CaptureLeansAsync(PlacementPlan plan, PickedPipe pipe, JigPose start, RunState run)
     {
         IReadOnlyList<MemberPlacement> LaidOut(AlongPipe lean) => Layouts.Lay(plan, pipe.Frame, start with { Lean = lean });
 
@@ -162,10 +166,13 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
         if (first.IsFailure)
             return first.Error;
         var byLean = new Dictionary<AlongPipe, UnitResult<InstrumentsError>> { [start.Lean] = first };
-        if (PlacementPlans.Instruments(plan).Any(i => !i.Inclination.IsNormal))
+        if (PlacementPlans.Instruments(plan).Any(i => !i.Inclination.IsNormal) && !run.Stopped)
         {
             AlongPipe other = start.Lean.Flipped();
-            byLean[other] = await steps.CaptureAsync(other, LaidOut(other));
+            UnitResult<InstrumentsError> second = await steps.CaptureAsync(other, LaidOut(other));
+            if (second.IsFailure && DispatcherErrors.Contains(second.Error))
+                return second.Error;
+            byLean[other] = second;
         }
         return new PosePreview(plan, pipe, byLean);
     }
