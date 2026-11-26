@@ -1,0 +1,501 @@
+<Window x:Class="Norsyn.Instruments.UI.Views.ProfileEditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Norsyn.Instruments.UI.Controls"
+        xmlns:editor="clr-namespace:Norsyn.Instruments.Presentation.Editor;assembly=Norsyn.Instruments.Core"
+        Title="Instruments · Profile editor" Width="1120" Height="760" MinWidth="900" MinHeight="560"
+        ShowInTaskbar="False">
+    <!-- The profile editor (spec, editor; mockups C, D, E). All styles come from the central theme;
+         this view sets layout only. Everything it shows and does is in ProfileEditorViewModel. -->
+
+    <DockPanel>
+
+        <!-- Footer: model check, status, Revert, Save profile -->
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel.Footer}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Save profile" Command="{Binding SaveCommand}" Margin="8,0,0,0"
+                        ToolTip="Write the profile file. Blocked while the list of problems is not empty."/>
+                <Button DockPanel.Dock="Right" Content="Revert" Style="{StaticResource Button.Secondary}"
+                        Command="{Binding RevertCommand}"/>
+                <Border DockPanel.Dock="Left" Style="{StaticResource Status}" DataContext="{Binding ModelLine}" Margin="0,0,8,0">
+                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text}" MaxWidth="460"/>
+                </Border>
+                <Border Style="{StaticResource Status}" DataContext="{Binding Status}" Margin="0,0,8,0" HorizontalAlignment="Left">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                </Border>
+            </DockPanel>
+        </Border>
+
+        <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="210"/>
+                <ColumnDefinition Width="250"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Left: profiles -->
+            <Border Style="{StaticResource Panel.Column}">
+                <DockPanel>
+                    <TextBlock DockPanel.Dock="Top" Text="Profiles" Style="{StaticResource Text.ItemTitle}" Margin="0,0,0,6"/>
+                    <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <WrapPanel>
+                            <Button Content="New" Style="{StaticResource Button.Secondary}" Command="{Binding NewProfileCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Duplicate" Style="{StaticResource Button.Secondary}" Command="{Binding DuplicateProfileCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Rename" Style="{StaticResource Button.Secondary}" Command="{Binding RenameProfileCommand}" Margin="0,0,6,6"/>
+                            <Button Content="Delete" Style="{StaticResource Button.Secondary}" Command="{Binding DeleteProfileCommand}" Margin="0,0,6,6"/>
+                        </WrapPanel>
+                        <TextBlock Text="Folder" Style="{StaticResource Text.Label}" Margin="0,4,0,2"/>
+                        <TextBlock Text="{Binding Folder}" Style="{StaticResource Text.Mono}" TextWrapping="Wrap" ToolTip="{Binding Folder}"/>
+                    </StackPanel>
+                    <ListBox ItemsSource="{Binding Entries}" SelectedItem="{Binding SelectedEntry}" ItemContainerStyle="{StaticResource ListBoxItem.Dimmable}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ToolTip="{Binding ToolTip}" Style="{StaticResource Grid.HitArea}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Marker}" Style="{StaticResource Text.Warn}" Margin="6,0,0,0"/>
+                                    <TextBlock Grid.Column="2" Text="{Binding Counts}" Style="{StaticResource Text.Label}" Margin="6,0,0,0"
+                                               ToolTip="Instruments · groups"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Middle: the profile's instruments and groups -->
+            <Border Grid.Column="1" Style="{StaticResource Panel.Column}">
+                <DockPanel>
+                    <DockPanel.Resources>
+                        <CollectionViewSource x:Key="ItemsView" Source="{Binding Draft.Items}">
+                            <CollectionViewSource.GroupDescriptions>
+                                <PropertyGroupDescription PropertyName="Section"/>
+                            </CollectionViewSource.GroupDescriptions>
+                        </CollectionViewSource>
+                    </DockPanel.Resources>
+                    <Grid DockPanel.Dock="Top" Margin="0,0,0,6">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource Text.Heading}"
+                                   Visibility="{Binding IsNotRenaming, Converter={StaticResource BoolToVisibility}}"
+                                   ToolTip="Rename changes the profile's name and its file name"/>
+                        <TextBox Text="{Binding Draft.Name, UpdateSourceTrigger=PropertyChanged}"
+                                 Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisibility}}"
+                                 ToolTip="Profile name (also the file name). Save to apply."/>
+                    </Grid>
+                    <WrapPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button Content="+ Instrument" Style="{StaticResource Button.Secondary}" Command="{Binding AddInstrumentCommand}" Margin="0,0,6,6"/>
+                        <Button Content="+ Group" Style="{StaticResource Button.Secondary}" Command="{Binding AddGroupCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Duplicate" Style="{StaticResource Button.Secondary}" Command="{Binding DuplicateItemCommand}" Margin="0,0,6,6"/>
+                        <Button Content="Delete" Style="{StaticResource Button.Secondary}" Command="{Binding DeleteItemCommand}" Margin="0,0,6,6"/>
+                    </WrapPanel>
+                    <ListBox ItemsSource="{Binding Source={StaticResource ItemsView}}" SelectedItem="{Binding SelectedItem}">
+                        <ListBox.Resources>
+                            <DataTemplate DataType="{x:Type editor:InstrumentDraft}">
+                                <Grid Style="{StaticResource Grid.HitArea}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource Tag.Instrument}" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Tag}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                    <TextBlock Grid.Column="2" Text="▲" Style="{StaticResource Text.Warn}" VerticalAlignment="Center" Margin="6,0,0,0"
+                                               Visibility="{Binding HasMissingTypes, Converter={StaticResource BoolToVisibility}}"
+                                               ToolTip="A family type or the pipe type is not in the active model"/>
+                                </Grid>
+                            </DataTemplate>
+                            <DataTemplate DataType="{x:Type editor:GroupDraft}">
+                                <Grid Style="{StaticResource Grid.HitArea}">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Border Style="{StaticResource Tag.Group}" Margin="0,0,8,0">
+                                        <TextBlock Text="{Binding Tag}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.Resources>
+                        <ListBox.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Section}" Margin="8,6,0,2"/>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </ListBox.GroupStyle>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <!-- Right: the selected instrument or group, and what to fix -->
+            <DockPanel Grid.Column="2">
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource Status.Warn}" Margin="16,0,16,10"
+                        Visibility="{Binding HasProblems, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="Fix these to save:" Margin="0,0,0,4"/>
+                        <ItemsControl ItemsSource="{Binding Problems}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat='• {0}'}" TextWrapping="Wrap"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ContentControl Content="{Binding SelectedItem}" Margin="16,14,16,14" Focusable="False">
+                        <ContentControl.Resources>
+
+                            <!-- ======================= Instrument ======================= -->
+                            <DataTemplate DataType="{x:Type editor:InstrumentDraft}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="50"/>
+                                            <ColumnDefinition Width="90"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Grid.Column="2" Text="Tag" Style="{StaticResource Text.Label}" Margin="12,0,0,0"/>
+                                        <TextBox Grid.Column="3" Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged}" ToolTip="1–8 characters, e.g. PT"/>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock Text="Inclination" Style="{StaticResource Text.Label}" Width="90"/>
+                                        <Border Style="{StaticResource SegmentHost}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Style="{StaticResource Segment}" Content="90°" IsChecked="{Binding IsNormal}"/>
+                                                <RadioButton Style="{StaticResource Segment}" Content="45°" IsChecked="{Binding IsFortyFive}"/>
+                                                <RadioButton Style="{StaticResource Segment}" Content="Custom" IsChecked="{Binding IsCustom}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBox Width="56" Margin="8,0,0,0" Text="{Binding CustomInclination, UpdateSourceTrigger=PropertyChanged}"
+                                                 Visibility="{Binding IsCustomInclination, Converter={StaticResource BoolToVisibility}}"
+                                                 ToolTip="10° to 90°"/>
+                                        <TextBlock Text="° " Style="{StaticResource Text.Label}"
+                                                   Visibility="{Binding IsCustomInclination, Converter={StaticResource BoolToVisibility}}"/>
+                                        <TextBlock Text="to the pipe centre line" Style="{StaticResource Text.Label}" Margin="10,0,0,0"/>
+                                    </StackPanel>
+
+                                    <!-- Takeoff -->
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="TAKEOFF" Style="{StaticResource Text.Section}"/>
+                                        <TextBlock Text="baked into the instrument" Style="{StaticResource Text.SectionNote}"/>
+                                    </StackPanel>
+                                    <Border Style="{StaticResource Panel.Section}" Margin="0,0,0,6">
+                                        <StackPanel>
+                                            <Grid Margin="0,0,0,6">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                    <ColumnDefinition Width="70"/>
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Pipe type" Style="{StaticResource Text.Label}" Margin="0,0,8,0"/>
+                                                <controls:SearchPicker Grid.Column="1"
+                                                          ItemsSource="{Binding Catalog.PipeTypes}"
+                                                          Text="{Binding PipeType}"
+                                                          ToolTip="Pipe types in the active model. The dummy pipe uses this type; its routing preferences make the olet."/>
+                                                <TextBlock Grid.Column="2" Text="▲" Style="{StaticResource Text.Warn}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                           Visibility="{Binding IsPipeTypeMissing, Converter={StaticResource BoolToVisibility}}"
+                                                           ToolTip="Not in the active model. It stays in the profile."/>
+                                                <TextBlock Grid.Column="3" Text="Size" Style="{StaticResource Text.Label}" Margin="14,0,6,0"/>
+                                                <TextBlock Grid.Column="4" Text="DN" Style="{StaticResource Text.Label}" Margin="0,0,4,0"/>
+                                                <TextBox Grid.Column="5" Text="{Binding Size, UpdateSourceTrigger=PropertyChanged}" ToolTip="Nominal size of the takeoff, mm"/>
+                                            </Grid>
+                                            <TextBlock Style="{StaticResource Text.Hint}" TextWrapping="Wrap"
+                                                       Text="The dummy pipe uses this type at the chosen angle and inclination; Revit's routing preferences make the olet. Nothing is asked at placement."/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Parts -->
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock Text="PARTS" Style="{StaticResource Text.Section}"/>
+                                        <TextBlock Text="each part connects to the free end of the one above" Style="{StaticResource Text.SectionNote}"/>
+                                    </StackPanel>
+                                    <Border Style="{StaticResource Panel.Section}" Padding="0">
+                                        <StackPanel>
+                                            <Border Style="{StaticResource Table.Header}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="70"/>
+                                                        <ColumnDefinition Width="108"/>
+                                                        <ColumnDefinition Width="54"/>
+                                                        <ColumnDefinition Width="28"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="#" HorizontalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="FAMILY : TYPE" Margin="8,0,0,0"/>
+                                                    <TextBlock Grid.Column="2" Text="ROLL" Margin="8,0,0,0"/>
+                                                    <TextBlock Grid.Column="3" Text="PARAMETERS" Margin="8,0,0,0"/>
+                                                    <TextBlock Grid.Column="4" Text="ORDER" Margin="8,0,0,0"/>
+                                                </Grid>
+                                            </Border>
+                                            <Border Style="{StaticResource Table.ReadOnlyRow}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="0" HorizontalAlignment="Center" Style="{StaticResource Text.Label}"/>
+                                                    <TextBlock Grid.Column="1" Text="{Binding TakeoffText}" Style="{StaticResource Text.Label}" Margin="8,3,0,3"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </Grid>
+                                            </Border>
+
+                                            <ItemsControl ItemsSource="{Binding Parts}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type editor:PartDraft}">
+                                                        <StackPanel>
+                                                            <Border Style="{StaticResource Table.Row}">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="26"/>
+                                                                        <ColumnDefinition Width="*"/>
+                                                                        <ColumnDefinition Width="70"/>
+                                                                        <ColumnDefinition Width="108"/>
+                                                                        <ColumnDefinition Width="54"/>
+                                                                        <ColumnDefinition Width="28"/>
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <TextBlock Text="{Binding Number}" Style="{StaticResource Text.Label}" HorizontalAlignment="Center"/>
+                                                                    <Grid Grid.Column="1" Margin="8,0,0,0">
+                                                                        <Grid.ColumnDefinitions>
+                                                                            <ColumnDefinition Width="*"/>
+                                                                            <ColumnDefinition Width="Auto"/>
+                                                                        </Grid.ColumnDefinitions>
+                                                                        <controls:SearchPicker
+                                                                                  ItemsSource="{Binding Matches}"
+                                                                                  DisplayPath="Name" DetailPath="ConnectorText" GroupPath="Category"
+                                                                                  Footer="{Binding MatchesText}"
+                                                                                  Text="{Binding FamilyType}"
+                                                                                  ToolTip="Family : Type. Type to filter; lists the family types with pipe connectors in the active model."/>
+                                                                        <TextBlock Grid.Column="1" Text="▲" Style="{StaticResource Text.Warn}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                                                                   Visibility="{Binding IsMissing, Converter={StaticResource BoolToVisibility}}"
+                                                                                   ToolTip="Not in the active model. It stays in the profile."/>
+                                                                    </Grid>
+                                                                    <TextBox Grid.Column="2" Margin="8,0,0,0" Text="{Binding Roll, UpdateSourceTrigger=PropertyChanged}"
+                                                                             ToolTip="Roll, degrees: turns the part about the connection axis"/>
+                                                                    <Button Grid.Column="3" Margin="8,0,0,0" Style="{StaticResource Button.Secondary}"
+                                                                            Content="{Binding ParametersText}" Command="{Binding ToggleParametersCommand}"
+                                                                            ToolTip="Parameter overrides for this part"/>
+                                                                    <StackPanel Grid.Column="4" Orientation="Horizontal" Margin="6,0,0,0">
+                                                                        <Button Content="↑" Style="{StaticResource Button.Icon}" ToolTip="Move up"
+                                                                                Command="{Binding DataContext.MoveUpCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                                CommandParameter="{Binding}"/>
+                                                                        <Button Content="↓" Style="{StaticResource Button.Icon}" ToolTip="Move down"
+                                                                                Command="{Binding DataContext.MoveDownCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                                CommandParameter="{Binding}"/>
+                                                                    </StackPanel>
+                                                                    <Button Grid.Column="5" Content="✕" Style="{StaticResource Button.Icon}" ToolTip="Remove part"
+                                                                            Command="{Binding DataContext.RemovePartCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                            CommandParameter="{Binding}"/>
+                                                                </Grid>
+                                                            </Border>
+
+                                                            <!-- Parameter overrides of this part -->
+                                                            <Border Style="{StaticResource Table.Inset}"
+                                                                    Visibility="{Binding ShowParameters, Converter={StaticResource BoolToVisibility}}">
+                                                                <StackPanel>
+                                                                    <ItemsControl ItemsSource="{Binding Parameters}" Focusable="False">
+                                                                        <ItemsControl.ItemTemplate>
+                                                                            <DataTemplate DataType="{x:Type editor:ParameterDraft}">
+                                                                                <Grid Margin="0,0,0,4">
+                                                                                    <Grid.ColumnDefinitions>
+                                                                                        <ColumnDefinition Width="*"/>
+                                                                                        <ColumnDefinition Width="110"/>
+                                                                                        <ColumnDefinition Width="90"/>
+                                                                                        <ColumnDefinition Width="28"/>
+                                                                                    </Grid.ColumnDefinitions>
+                                                                                    <TextBox Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}" ToolTip="Parameter name, e.g. connection_diameter1"/>
+                                                                                    <TextBox Grid.Column="1" Margin="6,0,0,0" Text="{Binding Value, UpdateSourceTrigger=PropertyChanged}" ToolTip="Value"/>
+                                                                                    <ComboBox Grid.Column="2" Margin="6,0,0,0" ItemsSource="{x:Static editor:ParameterDraft.Kinds}"
+                                                                                              SelectedItem="{Binding Kind}" ToolTip="Length (mm), Angle (deg), Number or Text"/>
+                                                                                    <Button Grid.Column="3" Content="✕" Style="{StaticResource Button.Icon}" ToolTip="Remove parameter"
+                                                                                            Command="{Binding DataContext.RemoveParameterCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                                            CommandParameter="{Binding}"/>
+                                                                                </Grid>
+                                                                            </DataTemplate>
+                                                                        </ItemsControl.ItemTemplate>
+                                                                    </ItemsControl>
+                                                                    <Button Content="+ Add parameter" Style="{StaticResource Button.Secondary}" HorizontalAlignment="Left"
+                                                                            Command="{Binding AddParameterCommand}"/>
+                                                                </StackPanel>
+                                                            </Border>
+                                                        </StackPanel>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <DockPanel Margin="8">
+                                                <Button DockPanel.Dock="Left" Content="+ Add next" Command="{Binding AddPartCommand}" Margin="0,0,10,0"/>
+                                                <TextBlock Style="{StaticResource Text.Hint}" TextWrapping="Wrap" VerticalAlignment="Center"
+                                                           Text="Roll turns a part around the connection axis."/>
+                                            </DockPanel>
+                                        </StackPanel>
+                                    </Border>
+                                    <TextBlock Text="{Binding Catalog.Summary}" Style="{StaticResource Text.Hint}" Margin="0,6,0,0"/>
+                                </StackPanel>
+                            </DataTemplate>
+
+                            <!-- ======================= Group ======================= -->
+                            <DataTemplate DataType="{x:Type editor:GroupDraft}">
+                                <StackPanel>
+                                    <Grid Margin="0,0,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="90"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="50"/>
+                                            <ColumnDefinition Width="90"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="Name" Style="{StaticResource Text.Label}"/>
+                                        <TextBox Grid.Column="1" Text="{Binding Name, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Grid.Column="2" Text="Tag" Style="{StaticResource Text.Label}" Margin="12,0,0,0"/>
+                                        <TextBox Grid.Column="3" Text="{Binding Tag, UpdateSourceTrigger=PropertyChanged}" ToolTip="1–8 characters, e.g. ROW"/>
+                                    </Grid>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+                                        <TextBlock Text="Layout" Style="{StaticResource Text.Label}" Width="90"/>
+                                        <Border Style="{StaticResource SegmentHost}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Style="{StaticResource Segment}" Content="Row along pipe" IsChecked="{Binding IsRow}"/>
+                                                <RadioButton Style="{StaticResource Segment}" Content="Hedgehog" IsChecked="{Binding IsHedgehog}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <TextBlock Text="all centre lines meet at one point" Style="{StaticResource Text.Label}" Margin="10,0,0,0"
+                                                   Visibility="{Binding IsHedgehog, Converter={StaticResource BoolToVisibility}}"/>
+                                    </StackPanel>
+
+                                    <!-- Members -->
+                                    <Border Style="{StaticResource Panel.Section}" Padding="0" Margin="0,0,0,10">
+                                        <StackPanel>
+                                            <Border Style="{StaticResource Table.Header}">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="26"/>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="170"/>
+                                                        <ColumnDefinition Width="110"/>
+                                                        <ColumnDefinition Width="28"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="#" HorizontalAlignment="Center"/>
+                                                    <TextBlock Grid.Column="1" Text="INSTRUMENT" Margin="8,0,0,0"/>
+                                                    <TextBlock Grid.Column="2" Text="SPACING FROM PREVIOUS" Margin="8,0,0,0"
+                                                               Visibility="{Binding IsRow, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <TextBlock Grid.Column="3" Text="ANGLE OFFSET" Margin="8,0,0,0"
+                                                               Visibility="{Binding IsRow, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <TextBlock Grid.Column="2" Text="ANGLE AROUND PIPE" Margin="8,0,0,0"
+                                                               Visibility="{Binding IsHedgehog, Converter={StaticResource BoolToVisibility}}"/>
+                                                    <TextBlock Grid.Column="3" Text="INCLINATION" Margin="8,0,0,0"
+                                                               Visibility="{Binding IsHedgehog, Converter={StaticResource BoolToVisibility}}"/>
+                                                </Grid>
+                                            </Border>
+                                            <ItemsControl ItemsSource="{Binding Members}" Focusable="False">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate DataType="{x:Type editor:MemberDraft}">
+                                                        <Border Style="{StaticResource Table.Row}">
+                                                            <Grid>
+                                                                <Grid.ColumnDefinitions>
+                                                                    <ColumnDefinition Width="26"/>
+                                                                    <ColumnDefinition Width="*"/>
+                                                                    <ColumnDefinition Width="170"/>
+                                                                    <ColumnDefinition Width="110"/>
+                                                                    <ColumnDefinition Width="28"/>
+                                                                </Grid.ColumnDefinitions>
+                                                                <TextBlock Text="{Binding Number}" Style="{StaticResource Text.Label}" HorizontalAlignment="Center"/>
+                                                                <ComboBox x:Name="Pick" Grid.Column="1" Margin="8,0,0,0"
+                                                                          ItemsSource="{Binding DataContext.InstrumentChoices, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                          DisplayMemberPath="Display" SelectedValuePath="Id"
+                                                                          SelectedValue="{Binding PickedInstrumentId}"/>
+                                                                <!-- Row: spacing (followers) or the first-member note; hedgehog: the angle -->
+                                                                <DockPanel Grid.Column="2" Margin="8,0,0,0"
+                                                                           Visibility="{Binding ShowSpacing, Converter={StaticResource BoolToVisibility}}">
+                                                                    <TextBlock DockPanel.Dock="Right" Text="mm" Style="{StaticResource Text.Label}" Margin="4,0,0,0"/>
+                                                                    <TextBox Text="{Binding Spacing, UpdateSourceTrigger=PropertyChanged}"
+                                                                             ToolTip="Centre to centre of the takeoffs, mm"/>
+                                                                </DockPanel>
+                                                                <TextBlock Grid.Column="2" Margin="8,0,0,0" Text="first, at the pick" Style="{StaticResource Text.Label}"
+                                                                           Visibility="{Binding ShowFirstNote, Converter={StaticResource BoolToVisibility}}"/>
+                                                                <DockPanel Grid.Column="2" Margin="8,0,0,0"
+                                                                           Visibility="{Binding InHedgehog, Converter={StaticResource BoolToVisibility}}">
+                                                                    <TextBlock DockPanel.Dock="Right" Text="°" Style="{StaticResource Text.Label}" Margin="4,0,0,0"/>
+                                                                    <TextBox Text="{Binding Angle, UpdateSourceTrigger=PropertyChanged}"
+                                                                             ToolTip="Angle around the pipe: 0° up, clockwise looking downstream"/>
+                                                                </DockPanel>
+                                                                <!-- Row: angle offset; hedgehog: the instrument's inclination -->
+                                                                <DockPanel Grid.Column="3" Margin="8,0,0,0"
+                                                                           Visibility="{Binding InRow, Converter={StaticResource BoolToVisibility}}">
+                                                                    <TextBlock DockPanel.Dock="Right" Text="°" Style="{StaticResource Text.Label}" Margin="4,0,0,0"/>
+                                                                    <TextBox Text="{Binding Angle, UpdateSourceTrigger=PropertyChanged}"
+                                                                             ToolTip="Turns this member relative to the group, e.g. 180° = underneath"/>
+                                                                </DockPanel>
+                                                                <TextBlock Grid.Column="3" Margin="8,0,0,0" Style="{StaticResource Text.Label}"
+                                                                           Text="{Binding SelectedItem.InclinationText, ElementName=Pick}"
+                                                                           Visibility="{Binding InHedgehog, Converter={StaticResource BoolToVisibility}}"
+                                                                           ToolTip="Set on the instrument"/>
+                                                                <Button Grid.Column="4" Content="✕" Style="{StaticResource Button.Icon}" ToolTip="Remove member"
+                                                                        Command="{Binding DataContext.RemoveMemberCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                                        CommandParameter="{Binding}"/>
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <StackPanel Orientation="Horizontal" Margin="8">
+                                                <Button Content="+ Add member" Command="{Binding AddMemberCommand}"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Row sketch -->
+                                    <Border Style="{StaticResource Panel.Section}"
+                                            Visibility="{Binding IsRow, Converter={StaticResource BoolToVisibility}}">
+                                        <StackPanel>
+                                            <TextBlock Text="SIDE VIEW · SPACING IS CENTRE TO CENTRE OF THE TAKEOFFS" Style="{StaticResource Text.Label}" Margin="0,0,0,4"/>
+                                            <controls:RowSketch Members="{Binding Sketch}"/>
+                                            <TextBlock Text="→ row direction, flip while placing" Style="{StaticResource Text.Hint}" HorizontalAlignment="Right"/>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Hedgehog sketches -->
+                                    <Grid Visibility="{Binding IsHedgehog, Converter={StaticResource BoolToVisibility}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Border Style="{StaticResource Panel.Section}" Margin="0,0,12,0" VerticalAlignment="Top">
+                                            <StackPanel>
+                                                <TextBlock Text="END VIEW · LOOKING DOWNSTREAM" Style="{StaticResource Text.Label}" Margin="0,0,0,4"/>
+                                                <controls:HedgehogEndSketch Width="250" Height="250" Members="{Binding Sketch}"
+                                                                            DragCommand="{Binding DragSpokeCommand}"/>
+                                            </StackPanel>
+                                        </Border>
+                                        <Border Grid.Column="1" Style="{StaticResource Panel.Section}" VerticalAlignment="Top">
+                                            <StackPanel>
+                                                <TextBlock Text="SIDE VIEW · CENTRE LINES MEET AT C" Style="{StaticResource Text.Label}" Margin="0,0,0,4"/>
+                                                <controls:HedgehogSideSketch Members="{Binding Sketch}"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ContentControl.Resources>
+                    </ContentControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Grid>
+    </DockPanel>
+</Window>

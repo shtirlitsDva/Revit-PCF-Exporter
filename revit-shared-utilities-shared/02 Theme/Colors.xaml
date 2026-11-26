@@ -58,8 +58,27 @@
     <SolidColorBrush x:Key="Brush.Axis.Y"        Color="#7FC08A"/>
     <SolidColorBrush x:Key="Brush.Axis.Z"        Color="#6FA0E0"/>
 
-    <!-- Feedback -->
+    <!-- Selected list row: accent mixed 22% into a panel. -->
+    <SolidColorBrush x:Key="Brush.Selection"     Color="#324459"/>
+
+    <!-- Feedback. The .Bg/.Border tones are the feedback colour mixed into the window
+         ground (warn 10%/35%, ok 8%/30%) for status lines. -->
     <SolidColorBrush x:Key="Brush.Warn"          Color="#EF7A66"/>
+    <SolidColorBrush x:Key="Brush.Warn.Bg"       Color="#352D31"/>
+    <SolidColorBrush x:Key="Brush.Warn.Border"   Color="#7F5B5C"/>
+    <SolidColorBrush x:Key="Brush.Ok"            Color="#7FC08A"/>
+    <SolidColorBrush x:Key="Brush.Ok.Bg"         Color="#283133"/>
+    <SolidColorBrush x:Key="Brush.Ok.Border"     Color="#556F66"/>
+
+    <!-- Command categories (same hues as the Command Palette's PaletteCategory).
+         Instrumentation: the Instruments add-in's tag monograms. -->
+    <SolidColorBrush x:Key="Brush.Category.Instrumentation"      Color="#7A4FA3"/>
+    <SolidColorBrush x:Key="Brush.Category.Instrumentation.Soft" Color="#C9B3E3"/>
+
+    <!-- Pipe drawn in sketches and the angle dial (end view: wall, bore, dial face). -->
+    <SolidColorBrush x:Key="Brush.Pipe.Wall"     Color="#5A6474"/>
+    <SolidColorBrush x:Key="Brush.Pipe.Bore"     Color="#3A414C"/>
+    <SolidColorBrush x:Key="Brush.Dial.Face"     Color="#23272F"/>
 
     <!-- Command Palette accent: the favorite star. Warm gold reads as "pinned"
          against the cool slate without competing with the blue action accent. -->

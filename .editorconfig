@@ -2,3 +2,10 @@
 
 # CA1707: Identifiers should not contain underscores
 dotnet_diagnostic.CA1707.severity = silent
+
+# ThemeManager.cs is linked into the nullable-enabled Instruments add-in (Instruments-2025.csproj), but it must
+# stay C# 7.3 because the legacy net48 projects compile it too, so it cannot carry nullable annotations.
+# Silence only the two nullable diagnostics it raises, only for that one file.
+[revit-shared-utilities-shared/02 Theme/ThemeManager.cs]
+dotnet_diagnostic.CS8618.severity = none
+dotnet_diagnostic.CS8603.severity = none

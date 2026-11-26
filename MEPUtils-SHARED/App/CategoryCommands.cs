@@ -122,6 +122,27 @@ namespace MEPUtils.App
                 () => MEPUtils.CreateInstrumentation.StartCreatingInstrumentationNN.StartCreating(cData.Application));
     }
 
+    // Owner decision 9: the old "Pipe" operation of the two commands above, as its own command (behaviour unchanged).
+    [Transaction(TransactionMode.Manual)]
+    [DevReloadButton(Text = "Branch stub", Tooltip = "Place an olet or a tee stub on a pipe at a chosen size and direction.",
+        Group = "Instrumentation", Panel = "MEP", Order = 125)]
+    public class BranchStubCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData cData, ref string message, ElementSet elements)
+            => WrapperResult.Run(ref message,
+                () => MEPUtils.CreateInstrumentation.BranchStub.Start(cData.Application));
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    [DevReloadButton(Text = "Branch stub (NN)", Tooltip = "Place a TEE or OLET/STUB-IN on a pipe, pipe types from an NN schedule.",
+        Group = "Instrumentation", Panel = "MEP", Order = 126)]
+    public class BranchStubNNCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData cData, ref string message, ElementSet elements)
+            => WrapperResult.Run(ref message,
+                () => MEPUtils.CreateInstrumentation.BranchStubNN.Start(cData.Application));
+    }
+
     // ------------------------------------------------------------- Piping Systems
     [Transaction(TransactionMode.Manual)]
     [DevReloadButton(Text = "Add PS view-filters", Tooltip = "Add view-filters for all piping-system types to the current view.",

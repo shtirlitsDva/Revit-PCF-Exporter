@@ -77,6 +77,16 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RibbonPanel-2025", "RibbonP
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "revit-pcf-exporter-tests", "revit-pcf-exporter-tests\revit-pcf-exporter-tests.csproj", "{90384E70-A726-43E6-8260-392468412175}"
 EndProject
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Instruments", "Instruments", "{633B7475-F431-4E92-FA2B-6E7B56E46D72}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Instruments.Core", "Instruments.Core\Instruments.Core.csproj", "{F98F607D-A7E4-454A-87EE-982C04AAA094}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Instruments-2025", "Instruments-2025\Instruments-2025.csproj", "{675F2700-7477-403B-B6A5-324DEBB05728}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Instruments.Tests", "Instruments.Tests\Instruments.Tests.csproj", "{430D7028-491F-4AC8-A2BD-4F369EFA4028}"
+EndProject
+Project("{D954291E-2A0B-460D-934E-DC6B0785DB48}") = "Instruments-SHARED", "Instruments-SHARED\Instruments-SHARED.shproj", "{7C124E4E-5162-4A49-B86F-450E27145B36}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -411,14 +421,58 @@ Global
 		{90384E70-A726-43E6-8260-392468412175}.Release|x64.Build.0 = Release|x64
 		{90384E70-A726-43E6-8260-392468412175}.Release|x86.ActiveCfg = Release|x64
 		{90384E70-A726-43E6-8260-392468412175}.Release|x86.Build.0 = Release|x64
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Debug|x64.Build.0 = Debug|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Debug|x86.Build.0 = Debug|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Release|x64.ActiveCfg = Release|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Release|x64.Build.0 = Release|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Release|x86.ActiveCfg = Release|Any CPU
+		{F98F607D-A7E4-454A-87EE-982C04AAA094}.Release|x86.Build.0 = Release|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Debug|x64.Build.0 = Debug|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Debug|x86.Build.0 = Debug|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Release|Any CPU.Build.0 = Release|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Release|x64.ActiveCfg = Release|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Release|x64.Build.0 = Release|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Release|x86.ActiveCfg = Release|Any CPU
+		{675F2700-7477-403B-B6A5-324DEBB05728}.Release|x86.Build.0 = Release|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Debug|x64.Build.0 = Debug|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Debug|x86.Build.0 = Debug|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Release|Any CPU.Build.0 = Release|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Release|x64.ActiveCfg = Release|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Release|x64.Build.0 = Release|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Release|x86.ActiveCfg = Release|Any CPU
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{F98F607D-A7E4-454A-87EE-982C04AAA094} = {633B7475-F431-4E92-FA2B-6E7B56E46D72}
+		{675F2700-7477-403B-B6A5-324DEBB05728} = {633B7475-F431-4E92-FA2B-6E7B56E46D72}
+		{430D7028-491F-4AC8-A2BD-4F369EFA4028} = {633B7475-F431-4E92-FA2B-6E7B56E46D72}
+		{7C124E4E-5162-4A49-B86F-450E27145B36} = {633B7475-F431-4E92-FA2B-6E7B56E46D72}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {24E6DE43-4408-4406-A4D9-C4B46169961D}
 	EndGlobalSection
 	GlobalSection(SharedMSBuildProjectFiles) = preSolution
+		Instruments-SHARED\Instruments-SHARED.projitems*{7c124e4e-5162-4a49-b86f-450e27145b36}*SharedItemsImports = 13
+		Instruments-SHARED\Instruments-SHARED.projitems*{675f2700-7477-403b-b6a5-324debb05728}*SharedItemsImports = 5
 		MEPUtils-SHARED\MEPUtils-SHARED.projitems*{03f00fd4-e636-4a10-aec7-706e13c7b1ab}*SharedItemsImports = 13
 		revit-shared-utilities-tools-SHARED\revit-shared-utilities-tools-SHARED.projitems*{0d5064c8-21bc-443f-8698-a77e38d6c919}*SharedItemsImports = 13
 		ModelessForms-SHARED\ModelessForms-SHARED.projitems*{18f8030b-e17e-4689-a026-259383db16dd}*SharedItemsImports = 13

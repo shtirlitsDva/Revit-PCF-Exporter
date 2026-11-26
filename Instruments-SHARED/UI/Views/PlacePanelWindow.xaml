@@ -1,0 +1,256 @@
+<Window x:Class="Norsyn.Instruments.UI.Views.PlacePanelWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="clr-namespace:Norsyn.Instruments.UI.Controls"
+        Title="Instruments" Width="360" Height="780" MinWidth="320" MinHeight="520"
+        ShowInTaskbar="False">
+    <!-- The place panel (spec, place-panel; mockups A and B). All styles come from the central theme;
+         this view sets layout only. -->
+    <Window.InputBindings>
+        <KeyBinding Key="Escape" Command="{Binding Jig.StopCommand}"/>
+    </Window.InputBindings>
+
+    <DockPanel Margin="10">
+
+        <!-- Profile combo + Edit… -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBlock Text="Profile" Style="{StaticResource Text.Label}" Margin="0,0,8,0"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"
+                      IsEnabled="{Binding IsNotPlacing}">
+                <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding DisplayName}" ToolTip="{Binding ToolTip}"/>
+                    </DataTemplate>
+                </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Grid.Column="2" Content="Edit…" Style="{StaticResource Button.Secondary}" Margin="6,0,0,0"
+                    Command="{Binding EditCommand}"/>
+        </Grid>
+
+        <!-- Family check line -->
+        <Grid DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding HasCheckLine, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource Status}" DataContext="{Binding CheckLine}">
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+            </Border>
+        </Grid>
+
+        <!-- Empty profiles folder -->
+        <StackPanel DockPanel.Dock="Top" Margin="0,0,0,8" Visibility="{Binding OfferStarters, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding Folder}" Style="{StaticResource Text.Mono}" Margin="0,0,0,4"/>
+            <Button Content="Install starter profiles" Command="{Binding InstallStartersCommand}" HorizontalAlignment="Left"/>
+        </StackPanel>
+
+        <!-- Status line (while placing, the jig's status line below the dial replaces it) -->
+        <Grid DockPanel.Dock="Bottom" Visibility="{Binding Jig.IsIdle, Converter={StaticResource BoolToVisibility}}">
+            <Border Style="{StaticResource Status}" DataContext="{Binding Status}" Margin="0,8,0,0">
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+            </Border>
+        </Grid>
+
+        <!-- Not placing: snap step, start angle, Place -->
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,8,0,0" Visibility="{Binding Jig.IsIdle, Converter={StaticResource BoolToVisibility}}">
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Snap step" Style="{StaticResource Text.Label}"/>
+                <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                    <ItemsControl ItemsSource="{Binding Jig.StepOptions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal"/>
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <RadioButton Style="{StaticResource Segment}" Content="{Binding Text}" IsChecked="{Binding IsSelected}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Border>
+            </Grid>
+            <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="70"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="Start at" Style="{StaticResource Text.Label}"/>
+                <TextBlock Grid.Column="1" Text="{Binding Jig.StartAtText}"/>
+            </Grid>
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <Button Content="{Binding PlaceText}" Command="{Binding PlaceCommand}"/>
+                <!-- While Revit waits for the first pipe pick the jig is not shown yet: Stop sits here. -->
+                <Button Grid.Column="1" Content="Stop" Style="{StaticResource Button.Secondary}" Command="{Binding Jig.StopCommand}"
+                        Margin="6,0,0,0" Visibility="{Binding ShowStopBeforePick, Converter={StaticResource BoolToVisibility}}"/>
+            </Grid>
+            <TextBlock Text="Double-click an instrument to place it straight away." Style="{StaticResource Text.Hint}" Margin="0,4,0,0"/>
+        </StackPanel>
+
+        <!-- Placing: the jig (mockup B) -->
+        <Border DockPanel.Dock="Bottom" Style="{StaticResource Panel.Section}" Margin="0,8,0,0"
+                Visibility="{Binding Jig.IsActive, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <controls:AngleDial Angle="{Binding Jig.Angle.Degrees}" Step="{Binding Jig.StepDegrees}"
+                                        Command="{Binding Jig.DialClickedCommand}"
+                                        ToolTip="Click the dial: set angle"/>
+                    <StackPanel Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center">
+                        <TextBlock Text="Angle" Style="{StaticResource Text.Label}"/>
+                        <TextBlock Text="{Binding Jig.AngleReadout}" Style="{StaticResource Text.Readout}"/>
+                        <TextBlock Text="{Binding Jig.AngleName}" Style="{StaticResource Text.Secondary}" TextWrapping="Wrap"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                            <Button Content="↺" Style="{StaticResource Button.Icon}" Command="{Binding Jig.TurnBackCommand}"
+                                    ToolTip="One step anticlockwise"/>
+                            <Button Content="↻" Style="{StaticResource Button.Icon}" Command="{Binding Jig.TurnOnCommand}"
+                                    ToolTip="One step clockwise" Margin="4,0,0,0"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Grid>
+
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Snap step" Style="{StaticResource Text.Label}"/>
+                    <Border Grid.Column="1" Style="{StaticResource SegmentHost}">
+                        <ItemsControl ItemsSource="{Binding Jig.StepOptions}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <StackPanel Orientation="Horizontal"/>
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <RadioButton Style="{StaticResource Segment}" Content="{Binding Text}" IsChecked="{Binding IsSelected}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </Border>
+                </Grid>
+
+                <Grid Margin="0,8,0,0" Visibility="{Binding Jig.ShowLean, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Lean" Style="{StaticResource Text.Label}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Jig.LeanText}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Content="Flip" Style="{StaticResource Button.Secondary}" Command="{Binding Jig.FlipLeanCommand}"/>
+                </Grid>
+
+                <Grid Margin="0,8,0,0" Visibility="{Binding Jig.ShowRowDirection, Converter={StaticResource BoolToVisibility}}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="70"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="Row" Style="{StaticResource Text.Label}"/>
+                    <TextBlock Grid.Column="1" Text="{Binding Jig.RowDirectionText}" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Content="Flip" Style="{StaticResource Button.Secondary}" Command="{Binding Jig.FlipRowDirectionCommand}"/>
+                </Grid>
+
+                <TextBlock Text="{Binding Jig.KeyHints}" Style="{StaticResource Text.Hint}" Margin="0,8,0,0"/>
+                <TextBlock Text="{Binding Jig.ViewNote}" Style="{StaticResource Text.Hint}" Margin="0,4,0,0" TextWrapping="Wrap"
+                           Visibility="{Binding Jig.ShowViewNote, Converter={StaticResource BoolToVisibility}}"/>
+
+                <Grid Margin="0,8,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Button Content="Place here" Command="{Binding Jig.PlaceHereCommand}" Margin="0,0,6,0"
+                            Visibility="{Binding Jig.ShowPlaceHere, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Grid.Column="1" Content="Stop" Style="{StaticResource Button.Secondary}" Command="{Binding Jig.StopCommand}"/>
+                </Grid>
+
+                <Border Style="{StaticResource Status}" DataContext="{Binding Jig.Status}" Margin="0,8,0,0">
+                    <TextBlock Text="{Binding Text}" TextWrapping="Wrap"/>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Search + the Instruments and Groups lists -->
+        <Grid>
+            <Grid.Resources>
+                <CollectionViewSource x:Key="ItemsView" Source="{Binding Items}">
+                    <CollectionViewSource.GroupDescriptions>
+                        <PropertyGroupDescription PropertyName="Section"/>
+                    </CollectionViewSource.GroupDescriptions>
+                </CollectionViewSource>
+            </Grid.Resources>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <Grid Margin="0,0,0,6">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="⌕" Style="{StaticResource Text.Label}" Margin="0,0,6,0"/>
+                <TextBox Grid.Column="1" Style="{StaticResource TextBox.Search}" Tag="Search instruments"
+                         Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" ToolTip="Search instruments and groups"/>
+            </Grid>
+            <ListBox Grid.Row="1" ItemsSource="{Binding Source={StaticResource ItemsView}}" SelectedItem="{Binding SelectedItem}"
+                     ItemContainerStyle="{StaticResource ListBoxItem.Dimmable}"
+                     IsEnabled="{Binding IsNotPlacing}">
+                <ListBox.GroupStyle>
+                    <GroupStyle>
+                        <GroupStyle.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.Section}"/>
+                            </DataTemplate>
+                        </GroupStyle.HeaderTemplate>
+                    </GroupStyle>
+                </ListBox.GroupStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Grid ToolTip="{Binding ToolTip}" Style="{StaticResource Grid.HitArea}">
+                            <Grid.InputBindings>
+                                <MouseBinding Gesture="LeftDoubleClick"
+                                              Command="{Binding DataContext.PlaceItemCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                              CommandParameter="{Binding}"/>
+                            </Grid.InputBindings>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <Border Style="{StaticResource Tag.Instrument}" VerticalAlignment="Center"
+                                    Visibility="{Binding IsInstrument, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{Binding Tag}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <Border Style="{StaticResource Tag.Group}" VerticalAlignment="Center"
+                                    Visibility="{Binding IsGroup, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{Binding Tag}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                            <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                <TextBlock Text="{Binding Name}" Style="{StaticResource Text.ItemTitle}"/>
+                                <TextBlock Text="{Binding ShownDetail}" Style="{StaticResource Text.ItemDetail}"/>
+                            </StackPanel>
+                            <!-- Mockup A: greyed instruments and flagged groups carry ▲; the tooltip names what is missing. -->
+                            <TextBlock Grid.Column="2" Text="▲" Style="{StaticResource Text.Warn}" VerticalAlignment="Center" Margin="6,0,2,0"
+                                       Visibility="{Binding IsBlocked, Converter={StaticResource BoolToVisibility}}"/>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Grid>
+    </DockPanel>
+</Window>

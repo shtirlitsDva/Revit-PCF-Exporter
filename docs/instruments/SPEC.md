@@ -1,0 +1,302 @@
+<document-info>
+Instruments add-in — the binding spec. Source of truth = the owner-approved design artifact
+https://claude.ai/artifact/RLUxfZaiNZETb6dMEaLQ2L (version "Mockups v1", 2026-11-26) PLUS the owner's
+answers to its 13 decisions (below), which OVERRIDE the artifact wherever they differ.
+Reviewers check code against THIS file as well as for correctness. The goal is reached only when ALL
+code matches this spec, and placement + jig have actually RUN in Revit (compiling is not conformance).
+Durable copies of the page: `docs/instruments/design-artifact-v1.html` (as approved) and
+`design-artifact-v2.html` (answers applied, changes marked, v2 questions). Where v1 and this file differ, this file wins.
+</document-info>
+
+<v2-open-questions>
+Asked on artifact v2 (2026-11-26). Building proceeds on the RECOMMENDED default until answered; update this block
+when the owner answers.
+- NN seeds → default: one generated NN profile per pipe class (C02, C03, C08, C08_10_50, C08_65_500, S02, S03), each
+  instrument's takeoff = that class's `_TAP` pipe type.
+- Remembered angle (decision 7) → default: keep the number θ; candidates {θ, 360°−θ}; use the one whose world radial
+  is closer to the last placed instrument's world direction (a reversed pipe mirrors the cross-section, so 360°−θ is the
+  correct "flip"; 0°/180° never change). Lean flips when dot(newAxis·lean, lastAxis·lastLean) < 0.
+- Connect parts (ConnectTo) → default: NO, parity with today (parts positioned only; the takeoff is connected by Revit).
+- Extracted Pipe command → default: two commands, "Branch stub" (standard) and "Branch stub NN", each the old Pipe case
+  moved as is. `04 NN_Schedule.cs` stays (the NN variant uses it).
+- Commits → default: checkpoint commits on `feature/instruments`, no push. (Until answered: do NOT commit.)
+- Seeds on X: → default: the panel offers "Install starter profiles" when the folder is empty; nothing is written to X:
+  by the agent.
+- Dial vs cursor in the live jig, pipe flat on screen → default: a dial click or an arrow takes over from the cursor
+  until the next pick (otherwise the placing click re-reads the cursor and places the visible side instead of the dial's
+  angle; Mockup B's click does that). Alternative: flat views commit with "Place here". Views that show the pipe round
+  keep the mockup's behaviour (the cursor turns, the click places the cursor's angle).
+- Run-ending refusals (SPEC edit by the agent, 2026-11-26, NOT yet approved) → default: Revit refusing the placing
+  click, or any change to the model (read-only), ends the run with the reason (otherwise every pick fails the same way
+  until Esc). Alternatives: switch the rest of the run to "Place here" when the click is refused; or report and go on
+  as before.
+- The jig's direct Revit calls during PickPoint (architecture exception, SPEC edit by the agent, 2026-11-26, NOT yet
+  approved) → default: accepted, the live spike confirms it. Alternative: "Place here" everywhere (no live cursor jig).
+- Live Revit → requested from the owner (Revit 2025 + Rvt.Mcp + model with pipes, NN pipe types, instrument families).
+  Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
+  RemoveServer outside API context, rotation direction on screen, the 45° landing, DPI, plan views, PressEscape, focus,
+  the starter profiles' part Rolls (all 0 today; the design page shows the TT 45° Sitrans_TS500 at `rollDeg: 90` —
+  measure, don't guess), the two-lean preview capture and the row-direction retry, each part's level (a tall chain
+  that rises past a level), and that a placement or a pipe edit does not make the panel re-count connectors (only
+  family/pipe type changes do). From the 2026-11-26 review: PressEscape (posted to the main window) cancels PickObject
+  and PickPoint, and the panel's buttons respond during a pick; PickPoint inside the open TransactionGroup; disposing
+  DirectContext3D buffers outside API context (dial clicks, cursor ticks, Hide at session end); ExternalEvent.Dispose
+  at session end; whether a turn around the pipe is a rigid move for an asymmetric olet; whether Revit raises
+  DocumentChanged for rollbacks (ignored either way) and reports family types as modified on a Family rename; whether
+  NewTakeoffFitting refuses an axis that crosses the centre line past the pipe end; whether `GetServer(Id)` returns the
+  registered server object itself (else Unregister leaves an inert server registered); whether GetCursorPos and
+  UIView.GetWindowRectangle share one pixel space under DPI scaling (the 4 px dead zone and the cursor mapping);
+  whether the takeoff pipe's diameter parameter takes the size (`takeoff.size` is new: the old command ignored the
+  result of `Set`; suspect it first if the first live placement fails with that code).
+</v2-open-questions>
+
+<implementation-choices>
+Details the artifact left open, pinned while building the core (2026-11-26). They refine the spec; change them here first.
+- **Units:** core geometry is millimetres and degrees, world coordinates (X east, Y north, Z up). The Revit edges convert
+  feet ↔ mm (`Units`). A `PipeFrame` carries the host pipe's OUTSIDE radius in mm.
+- **Pipe frame:** U = world up projected across the pipe; a pipe within sin 1e-4 of vertical uses north (+Y). V = A × U.
+- **Roll 0** = the part's In-connector X axis points along the host pipe's downstream axis, projected across the
+  connection; when the connection runs along the pipe, along the chain's radial instead. Roll turns clockwise looking
+  along the chain (outward). So Roll 0 gives the same head orientation relative to the pipe at every angle and on every pipe.
+- **Mating** = rotate In.Z onto −Out.Z, rotate about the connection axis so In.X matches the Roll target, move onto Out.
+  (The old NN `createNextElement(..., true)` flag meant "align to the previous Out connector's Z" instead of the line
+  between the previous part's connectors; mating always does the former, so the seeds need no flag. Neither old variant
+  set the roll.)
+- **Single instrument:** its takeoff sits at the picked cross-section; an inclined axis crosses the centre line R·cot α
+  before it (the dummy pipe starts there). One function (`TakeoffGeometry`) holds that offset, for the spike to correct.
+- **Cursor → angle and dial:** ported from the artifact's Mockup B script (`angleFromCursor`, dial click), incl. the flat
+  rule: of U′ and V′ the longer one on screen, + or − end. Half a snap step rounds up. The preview starts at the
+  remembered angle and follows the cursor only once it has moved 4 px from where it was when the preview appeared
+  (`CursorGate`): the mockup turns on pointer movement, and a cursor still resting on the pipe gives a noise angle.
+  When the view shows the pipe flat, a dial click or an arrow takes over from the cursor for the rest of that pick, so
+  the click in the view places the angle the dial set (decision 11 overrides Mockup B's click, which re-reads the
+  cursor); the next pick follows the cursor again. Where the pipe shows round, the cursor keeps turning the preview after
+  a dial click (placement step 3). See v2-open-questions.
+- **Remembered pose:** the angle per the decision 7 default; lean AND row direction keep their world direction (flip on a
+  reversed pipe).
+- **Profile file rules:** `schemaVersion` required; a whole number > 1 stops the read with ONE `schema.newer` error
+  ("written by a newer Instruments… Update the add-in"), so a newer file's new properties are never reported as typos;
+  `1` and `1.0` are the whole number 1, anything else is a problem; unknown properties are reported (typos); `instruments`/`groups` may be absent (empty). Profile name = file name stem (case-insensitive) and must
+  be a valid Windows file name; a file whose `name` differs from its file name is listed as broken with the fix.
+  Ids: lowercase slug, 1–32 chars, unique across instruments AND groups. Names unique per kind (case-insensitive). Tags
+  1–8 chars, not unique. Inclination 10°–90°. Sizes 0 < DN ≤ 2000 mm. Spacing 0 < s ≤ 10 000 mm. Angles and Roll in
+  [0°, 360°). An instrument needs ≥ 1 part; a group ≥ 2 members. Row: member 1 has no `spacingMm`, the rest must;
+  `angleDeg` optional (0). Hedgehog: `angleDeg` required, no `spacingMm`. Writing leaves out Roll 0 and empty parameters.
+  `schemaVersion` must be the whole number 1. Every number must be a finite JSON number: `"15"` (text) is a problem
+  listed with the others, not a load failure. A `null` list entry is a problem ("the entry is empty"). Broken JSON
+  (`json.syntax`) and a text/list/object of the wrong shape (`json.shape`, e.g. `"name": 2022`) stop the read and give
+  ONE problem with the line number, never a .NET type name.
+- **Parameter units:** `"mm"` → length, `"deg"` → angle, no unit + number → number, no unit + string → text; anything
+  else is a problem. Units match exactly: `""`, `"MM"`, `" mm"` are unknown units.
+- **Saving:** Save knows the name a profile was opened under. Saving under another existing profile's name (new or
+  renamed, case-insensitive) is refused (`profile.exists`); nothing is overwritten. A rename deletes the old file; a
+  case-only rename renames the file. Each save writes a uniquely named temp file, then replaces the target in one move.
+  A rename whose old file cannot be removed (read-only, locked on the share) is still saved — the new file is written —
+  with a warning that names the old file; a retry is then an ordinary save, never `profile.exists`.
+- **Jig preview capture:** per pick, the chains are captured at the start pose. A turn around the pipe and a row-direction
+  flip are rigid motions of that capture. A lean flip is NOT (each part's Roll-0 reference follows the pipe axis, so parts
+  after an angled part and the olet saddle change), so a plan with an inclined member is captured for both leans and the
+  flip switches between them. The start lean must fit; the other lean may not (near a pipe end): flipping to it then
+  shows no preview and says why, and placing there gets Revit's own answer. A row whose capture fails at the start
+  direction (a member past the pipe end) is tried once in the other direction before the pick is reported as failed.
+- **Placement run state:** the panel counts as placing from the Place click until the run ends (also while Revit waits
+  for the first pipe pick): Place and the list are disabled, the panel refuses to close, Stop works at every pick. The
+  jig's status line (with its kind: info / warning) is the panel's one status line while the jig shows; what the panel
+  says during a run goes there, and what the run says before the jig shows goes to the panel's line. A pick that can't
+  be placed (not a straight pipe, the preview or the chain does not fit, Revit refuses the chain) is reported and the
+  next pick starts (decision 12); only a refusal that every pick would meet ends the run: no pick possible at all (no
+  model, a view that can't be used), Revit refusing the placing click, or Revit refusing any change to the model
+  (read-only).
+  The profile editor may read the model between placement steps: each read is one short dispatcher job, and only
+  types not counted yet are counted, so it is not deferred like the panel's read.
+- **Editor footer scope:** the model line counts the types of the SELECTED item, as mockup C ("✓ All 3 types found" for
+  TT while TI is ▲): an instrument's pipe type + parts; a group's member instruments; with nothing selected, the profile.
+- **Model rules** (missing family/pipe types, a 1-connector part not last, a part with no pipe connectors) are NOT load
+  rules: a profile opens in any model; the family check and the editor apply them (`ModelCheck`).
+- **Starter profiles:** "Norsyn standard" + "NN 2022 C02/C03/C08/C08 10-50/C08 65-500/S02/S03", each with today's chains,
+  a "Temp. transmitter 45°" and the mockup groups (ROW TT + PT + TI at 150 mm, HH 4 × TT 45° at 0/70/180/250).
+</implementation-choices>
+
+<scope>
+- Revit 2025 / .NET 8 ONLY. net48 (Revit 2022–2024) compatibility is deferred until a client needs it.
+- Replaces MEPUtils `09 CreateInstrumentation/01 CreateInstrumentation.cs` and `01 CreateInstrumentation_NN_2022.cs`
+  (both the hard-coded chains and the Top/Bottom/Front/Back/Left/Right cube placement).
+- Best and latest tech in the main code. The surrounding codebase is NOT idiomatic; do not copy its style.
+</scope>
+
+<glossary>
+- **Profile** — a named set the user picks in the panel (e.g. "Norsyn standard", "NN 2022"). One JSON file. Holds instruments and groups.
+- **Instrument** — one placeable chain with a tag (PT, TT…) and a name. A takeoff followed by parts.
+- **Takeoff (mount)** — how every chain starts: an olet made by `NewTakeoffFitting` from a dummy pipe of the
+  instrument's own (fixed) pipe type and size. The ONLY mount kind (see decisions 3, 4, 10).
+- **Part** — one family type in the chain. Connects to the free (Out) connector of the part before it.
+- **Group** — several instruments placed in one go. Layout = **Row** (spaced along the pipe) or **Hedgehog**
+  (all centre lines meet at one point on the pipe centre line).
+- **Angle** — turn around the pipe axis. 0° = up, 90° = right when looking downstream (pipe draw direction). Clockwise looking downstream.
+- **Inclination** — angle between the chain axis and the pipe centre line. 90° normal; 45° angled. Per instrument.
+- **Lean** — for inclination ≠ 90°: whether the chain tips downstream or upstream along the pipe.
+- **Jig** — the live preview while choosing the angle; snaps to a step (5/10/15/45/90°).
+</glossary>
+
+<owner-decisions>
+1. **Location:** new add-in `Instruments` = `Instruments-SHARED` + `Instruments-2025`; own button on the Norsyn tab via
+   `[DevReloadButton]`, referenced from `NorsynApps-2025` like the PCF exporter.
+2. **Profile storage:** FIXED shared folder for everyone: `X:\AutoCAD DRI - Revit\Instrument Profiles\`. One file per profile.
+3. **Takeoff pipe type:** a rule per instrument, baked into the instrument (fixed pipe type name + size), like its parts.
+   NO selection at placement (the NN schedule picker is gone).
+4. **45°:** ALL owner's taps can sit at 45°. A 45° instrument just creates the dummy pipe at 45° to the pipe centre line;
+   the takeoff and all following parts follow. No surface-family mount, nothing special for 45°.
+5. **Hedgehog default:** member angles 0°, 70°, 180°, 250° (side pair turned 20° the same way), all 45° inclination.
+   The editor lets the user set any angles.
+6. **Lean:** chosen while placing via a Flip button in the panel; the last choice is remembered.
+7. **Remembered angle:** remember the angle NUMBER around the pipe, BUT because pipes can be drawn in the opposite
+   direction, check whether the instrument would point in the general direction of the last placed one; if not, flip it
+   180°. (Implementation also applies the same check to the lean.)
+8. **Row spacing:** centre to centre of the takeoffs on the pipe, in mm.
+9. **Old "Pipe" operation** (olet/tee stub at a chosen size): move to its own small MEPUtils command, behaviour unchanged.
+10. **"Add fittings to ML" is DROPPED.** Users extend a chain by editing the instrument and adding parts. The chain code
+    MUST handle angled parts (e.g. the air vent: outlet connector at 90° to its inlet) — mating uses connector
+    coordinate systems, never the line between a part's two connectors.
+11. **Jig in plan/elevation:** when the pipe lies flat on screen, the cursor picks the visible side; the panel dial sets any angle.
+12. **After a placement:** keep placing; the next pick starts at once; Esc stops.
+13. **C# 15 native unions**, SDK pinned in `global.json` (.NET 11 SDK). Two-type polyfill (`IUnion`, `UnionAttribute`) for net8.
+</owner-decisions>
+
+<place-panel>
+Modeless WPF window "Instruments", owned by Revit's main window (on top of Revit, not of other programs).
+- Profile combo (lists the JSON files in the profiles folder; choice remembered) + "Edit…" (opens the editor).
+- Family check when a profile is selected AND when the active model changes: every family type and pipe type the
+  profile needs is looked up in the active model. Missing → instrument greyed out, tooltip lists exact missing names;
+  a status line counts missing types. Groups using a broken instrument are flagged too.
+- Search box filtering instruments and groups.
+- List: section "Instruments" (tag monogram, name, chain text e.g. "Tap DN15 → DN15-SM-EL_2022 → Sitrans_P200_2022"),
+  section "Groups" (ROW / HH tag, summary).
+- Snap step segmented 5/10/15/45/90 (applies to the next placement). "Start at: Last used · <angle>".
+- Place button ("Place PT"); double-click an instrument places straight away. Status line.
+- During placement (jig): dial (pipe cross-section, end view looking downstream, 0° up, ticks every step, needle at
+  current angle; clicking the dial sets the angle), big angle readout + name (Up / Down / Right, looking downstream /
+  Left, looking downstream / "N° from up, clockwise"), snap step, Lean row with Flip (only for inclination ≠ 90°),
+  key hints (click in view: place; Esc: stop; click the dial: set angle), status line.
+- Auto-loading missing families from a library: DEFERRED (JSON carries `schemaVersion` so a library path can be added later).
+</place-panel>
+
+<placement>
+1. Pick a point on any pipe (any slope/direction). The point is projected onto the pipe centre line.
+2. A preview appears at the remembered angle (decision 7). The preview is built once per pick: create the chain in a
+   transaction, read its geometry, roll back; turning it is then a rigid rotation about the pipe axis.
+3. Moving the cursor turns the preview around the pipe, snapping to the step; the panel dial/readout follow; clicking the
+   dial jumps to an angle. Cursor → angle = the cursor offset solved against the pipe cross-section as projected on
+   screen; degenerate when the pipe lies flat on screen (decision 11).
+4. Click places the real chain at that angle as ONE undo step (TransactionGroup assimilated). The next pick starts at
+   once (decision 12); Esc stops.
+- Preview tech: DirectContext3D server + a timer reading the cursor while Revit waits in PickPoint. Unproven → spike
+  first in live Revit 2025. FALLBACK if the live redraw fails: the preview turns only via the panel dial / arrow
+  buttons, and a Place button commits.
+- Keyboard during a pick (e.g. a flip key) is unconfirmed; the panel Flip button works regardless.
+- Chain building (kept from today's `CreateOlet` + `createNextElement`):
+  - Takeoff: dummy pipe of the instrument's pipe type, at the chosen angle θ around ANY pipe and at the instrument's
+    inclination (45° allowed), from the takeoff point, sized to the takeoff size; `NewTakeoffFitting`; dummy deleted.
+  - Each part: placed at the previous Out connector; its In connector faces the previous Out connector (connector
+    BasisZ opposite), then turned about the connection axis by the part's Roll. Roll makes the head orientation
+    deterministic (fixes today's "places the instrument at wrong angle" TODO).
+  - In = the family's primary connector, Out = secondary (MEPConnectorInfo). A part with one connector must be last.
+  - Parts are positioned only, not ConnectTo'd (parity; see v2-open-questions).
+  - Per-part parameter overrides (e.g. hex nipple `connection_diameter1 = 15 mm`).
+  - Level: as today (nearest level at or below; fallback lowest) — as a Result, never a throw.
+- Groups:
+  - Row: first member at the pick, the rest follow along the pipe at centre-to-centre spacing (mm); the whole group
+    turns around the pipe together; row direction flips while placing; per-member angle offset (e.g. 180° = underneath).
+  - Hedgehog: one point C on the centre line; each member's axis runs from C at its inclination, turned to its own angle;
+    it meets the pipe wall at distance R / sin(inclination) from C → takeoff points line up by construction. The whole
+    hedgehog turns in the jig; the lean flips as one.
+  - One undo step per group.
+</placement>
+
+<editor>
+Separate modeless window "Instruments · Profile editor", opened from Edit….
+- Left: profiles (New, Duplicate, Rename, Delete); unsaved marker; folder shown.
+- Middle: the profile's instruments and groups (+ Instrument, + Group, Duplicate; Delete).
+- Right (instrument): Name, Tag, Inclination (90° | 45° | Custom) "to the pipe centre line";
+  Takeoff: pipe type (picker of pipe types in the model) + size (DN);
+  Parts table: # | Family : Type (dynamic searchable picker) | Roll | Parameters | Order ↑↓ | Remove ✕.
+  Row 0 = the takeoff (read-only summary). Starts with one row; "+ Add next" appends; ✕ removes.
+- Family picker: reads the active model, lists only family types with pipe connectors, grouped by category, filtered as
+  you type, shows connector count; footer "N of M family types with pipe connectors in this model". A type in the
+  profile but not in the model stays in the row, marked ▲.
+- Right (group): Name, Tag, Layout (Row along pipe | Hedgehog).
+  Row: members table # | Instrument | Spacing from previous (mm; first = "first, at the pick") | Angle offset | ✕;
+  side-view sketch with spacing dimensions.
+  Hedgehog: members # | Instrument | Angle around pipe | Inclination | ✕; end-view sketch (drag spokes, snap 5°, or type)
+  + side-view sketch showing all centre lines meeting at C.
+- Validation as you type (one-connector part must be last, group references an existing instrument, angles/spacing in
+  range, names unique…). Save is blocked while problems exist; the list says what to fix.
+- Save writes the JSON file; the place panel picks up the change at once.
+- Footer: status (e.g. "✓ All 3 types found in the active model"), Revert, Save profile.
+</editor>
+
+<profile-file>
+One file per profile: `<name>.instruments.json` in the profiles folder. Shape (owner decisions applied):
+{
+  "schemaVersion": 1,
+  "name": "NN 2022",
+  "instruments": [
+    { "id": "pt", "tag": "PT", "name": "Pressure transmitter",
+      "inclinationDeg": 90,
+      "takeoff": { "pipeType": "Pipe_Class_C02_15-500_EN10220_SMLS_WLD_TAP", "sizeMm": 15 },
+      "parts": [ { "familyType": "DN15-SM-EL_2022: DN15-SM-EL_2022" },
+                 { "familyType": "Sitrans_P200_2022: Sitrans_P200_2022", "rollDeg": 0,
+                   "parameters": [ { "name": "connection_diameter1", "value": 15, "unit": "mm" } ] } ] }
+  ],
+  "groups": [
+    { "id": "hh", "tag": "HH", "name": "Hedgehog 4 × TT 45°", "layout": { "kind": "hedgehog" },
+      "members": [ { "instrument": "tt45", "angleDeg": 0 }, { "instrument": "tt45", "angleDeg": 70 },
+                   { "instrument": "tt45", "angleDeg": 180 }, { "instrument": "tt45", "angleDeg": 250 } ] },
+    { "id": "row", "tag": "ROW", "name": "TT + PT + TI", "layout": { "kind": "row" },
+      "members": [ { "instrument": "tt", "angleDeg": 0 }, { "instrument": "pt", "spacingMm": 150, "angleDeg": 0 } ] }
+  ]
+}
+Loading returns Result<Profile, InstrumentsError> listing EVERY problem (unknown kind, group → missing instrument,
+bad numbers…), never throws.
+</profile-file>
+
+<architecture>
+- Windows (WPF, UI thread): Place panel + Profile editor (compiled XAML) → view models (CommunityToolkit.Mvvm).
+- Core (pure C#, no Revit reference, unit-tested): profile model (C# 15 unions), validation → Result, angle/snap/
+  remembered-direction/row/hedgehog geometry, JSON mapping (System.Text.Json + DTO layer).
+- Revit edges (API thread): family catalog, pipe & point picker, chain builder (takeoff + mate), jig preview
+  (DirectContext3D).
+- The windows NEVER call the Revit API directly: one `IRevitDispatcher` queues work on an ExternalEvent and returns a Task.
+  One exception, forced by the live jig: while a dispatcher job waits in Revit's PickPoint, no other job can run, so the
+  jig's cursor timer reads the view's window and zoom, and each turn asks Revit to redraw, directly. Whether Revit
+  allows that is the spike's question (build-order 1); the fallback (`CommitBy.PanelButton`) makes no such call.
+- Decided tech: CSharpFunctionalExtensions (`Maybe<T>`, `Result<T, InstrumentsError>`, `UnitResult<InstrumentsError>`;
+  one error record with kind, code, message); System.Text.Json (built into .NET 8); CommunityToolkit.Mvvm 8.4; compiled
+  XAML with NO inline styles — all styles in central `revit-shared-utilities-shared/02 Theme/Theme.xaml`, all colours in
+  `Colors.xaml` (add the missing control styles there: ComboBox, ListBox, RadioButton, CheckBox, segmented ToggleButton,
+  ScrollBar, ToolTip…); dark title bar via existing `ThemeManager.Apply` (DwmSetWindowAttribute P/Invoke); DI by hand
+  (one composition root in the command, no container); edges catch specific exceptions and return Result; one top-level
+  guard per entry point; throw only for defects; nullable enabled; CS8509 (non-exhaustive switch) is an error.
+- Tests: xUnit project for the core: JSON round-trip, validation, angle snap, remembered direction, hedgehog geometry,
+  row spacing.
+- Repo rules: `docs/agents/RULES.md` (no null / no exceptions as flow control / unions / CSFE) + pointer in `CLAUDE.md`.
+  Apply to new code and code touched.
+- Lifecycle: an IExternalApplication whose OnShutdown closes the windows (DevReload unload/reload), like the PCF exporter.
+</architecture>
+
+<build-order>
+1. Spike in live Revit 2025 (preview redraw during a pick, cursor → angle, keys during a pick) → go / fallback.
+2. Core + tests. 3. Placement engine; seed "Norsyn standard" and "NN 2022" profiles from today's chains; compare with the
+old command. 4. Place panel + jig. 5. Profile editor. 6. Switch over: Norsyn-tab button, old commands removed, rules file.
+</build-order>
+
+<switch-over>
+Removed: `09 CreateInstrumentation/01 CreateInstrumentation.cs`, `01 CreateInstrumentation_NN_2022.cs` (their Pipe cases
+are first moved out to the Branch stub command(s); `04 NN_Schedule.cs` STAYS for the NN variant);
+`CreateInstrumentationCommand` + `CreateInstrumentationNNCommand` in `MEPUtils-SHARED/App/CategoryCommands.cs`; menu entries
+6 and 7 in `MEPUtils-SHARED/MEPUtils.cs`; entry 6 in `ModelessForms-SHARED/02 MepUtils/MEPUtilsModeless.cs`.
+Kept: `03 ListsAndDicts.cs` (ten other tools import it as `lad`). The "Pipe" operation → its own MEPUtils command (decision 9).
+New: `Instruments-SHARED` + `Instruments-2025` (+ `Instruments.Core`, `Instruments.Tests`); "Instruments" button on the
+Norsyn tab, group "Instrumentation"; new control styles in `Theme.xaml`; `docs/agents/RULES.md`.
+Seed profiles: "Norsyn standard" (from CreateInstrumentation.cs) and "NN 2022" (from the NN file; each instrument's
+takeoff pipe type baked in).
+</switch-over>

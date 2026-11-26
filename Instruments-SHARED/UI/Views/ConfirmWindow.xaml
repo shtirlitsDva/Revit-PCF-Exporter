@@ -1,0 +1,14 @@
+<Window x:Class="Norsyn.Instruments.UI.Views.ConfirmWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Instruments" Width="420" SizeToContent="Height" ResizeMode="NoResize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <!-- A themed yes/no question (discard changes, delete a profile). Layout only; styles from the theme. -->
+    <StackPanel Margin="16">
+        <TextBlock x:Name="Question" TextWrapping="Wrap" Margin="0,0,0,16"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button x:Name="YesButton" Content="Yes" IsDefault="True" MinWidth="80" Margin="0,0,8,0" Click="OnYes"/>
+            <Button Content="No" IsCancel="True" MinWidth="80" Style="{StaticResource Button.Secondary}"/>
+        </StackPanel>
+    </StackPanel>
+</Window>
