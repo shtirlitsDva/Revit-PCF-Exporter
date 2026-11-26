@@ -51,7 +51,8 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
                 // comes before Revit runs the job skips the pick and sends no Esc into an idle Revit.
                 Result<PipePick, InstrumentsError> picked = await dispatcher.InvokeAsync(app => run.Pick(() =>
                 {
-                    app.ActiveUIDocument?.RefreshActiveView(); // a preview hidden after a failed pick leaves the view
+                    preview.Hide(); // what a failed pick left drawn; inside a job, as every Revit call (spec, architecture)
+                    app.ActiveUIDocument?.RefreshActiveView();
                     return PipePicker.Pick(app);
                 }, (PipePick)PickCancelled.Instance));
                 if (picked.IsFailure)
@@ -61,7 +62,7 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
                 Result<bool, InstrumentsError> nextPick = picked.Value switch
                 {
                     PickCancelled => CSharpFunctionalExtensions.Result.Success<bool, InstrumentsError>(false), // Esc or Stop
-                    UnusablePick unusable => Recovered(unusable.Error, jig),
+                    UnusablePick unusable => Recovered(unusable.Error, jig, run),
                     PickedPipe pipe => await PlaceOnAsync(request, pipe, jig, run),
                 };
                 if (nextPick.IsFailure)
@@ -74,8 +75,11 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         finally
         {
             jig.StopRequested -= Stop;
-            preview.Hide();
-            await dispatcher.InvokeAsync(Refresh);
+            await dispatcher.InvokeAsync(app =>
+            {
+                preview.Hide();
+                return Refresh(app);
+            });
         }
     }
 
@@ -85,11 +89,11 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
     /// </summary>
     private async Task<Result<bool, InstrumentsError>> PlaceOnAsync(PlacementRequest request, PickedPipe pipe, IJigChannel jig, Run run)
     {
-        CommitBy mode = pipe.CursorWorks ? commitBy : CommitBy.PanelButton;
+        CommitBy mode = pipe.CursorWorks && !run.PanelOnly ? commitBy : CommitBy.PanelButton;
         JigPose start = jig.Begin(request.Plan, pipe.Frame, mode, pipe.FlatOnScreen);
         Result<PreviewSet, InstrumentsError> shown = await dispatcher.InvokeAsync(app => ShowPreview(app, request.Plan, pipe, start, jig));
         if (shown.IsFailure)
-            return Recovered(shown.Error, jig);
+            return Recovered(shown.Error, jig, run);
         if (run.Stopped)
             return false;
 
@@ -101,36 +105,38 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
             _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
         };
         if (committed.IsFailure)
-            return Recovered(committed.Error, jig);
+            return Recovered(committed.Error, jig, run);
         if (committed.Value.HasNoValue || run.Stopped)
             return false; // Esc or Stop
 
         JigPose pose = committed.Value.Value;
         Result<int, InstrumentsError> built = await dispatcher.InvokeAsync(app => Build(request, pipe, pose));
         if (built.IsFailure)
-            return Recovered(built.Error, jig);
+            return Recovered(built.Error, jig, run);
         jig.Committed(pipe.Frame, pose); // the pose that was placed, not a dial click since
         jig.Report(StatusLine.Ok($"Placed {run.PlacedOne()}. Pick the next pipe, or press Esc to stop."));
         return true;
     }
 
     /// <summary>
-    /// This pick can't be placed (Build and the capture roll back on failure, so nothing is left behind): say why on the
-    /// visible status line and go on with the next pick (true); Esc still stops. A refusal that every pick would meet
-    /// (Revit refuses the placing click, or any change to this model) ends the run instead, like a failed pipe pick
-    /// (spec, implementation-choices: placement run state).
+    /// This pick can't be placed (Build and the capture roll back on failure, so nothing is left behind; the next pick's
+    /// job hides the preview): say why on the visible status line and go on with the next pick (true); Esc still stops.
+    /// Owner answer N2 (2026-11-26): a refused placing click switches the rest of the run to Place here; only a model
+    /// Revit will not let us change ends the run, like a failed pipe pick.
     /// </summary>
-    private Result<bool, InstrumentsError> Recovered(InstrumentsError error, IJigChannel jig)
+    private static Result<bool, InstrumentsError> Recovered(InstrumentsError error, IJigChannel jig, Run run)
     {
-        preview.Hide();
-        if (EndsRun(error))
+        if (error.Code is RevitModel.StartRefused)
             return error;
+        if (error.Code is ViewClick.ClickRefused or ViewClick.WorkPlaneRefused)
+        {
+            run.UsePanel();
+            jig.Report(StatusLine.Warn($"{error.FullText} The rest of this run places with Place here. Pick another point on a pipe, or press Esc to stop."));
+            return true;
+        }
         jig.Report(StatusLine.Warn($"{error.FullText} Pick another point on a pipe, or press Esc to stop."));
         return true;
     }
-
-    private static bool EndsRun(InstrumentsError error) =>
-        error.Code is ViewClick.ClickRefused or ViewClick.WorkPlaneRefused or RevitModel.StartRefused;
 
     /// <summary>
     /// Step 2: build the chains in a transaction, read their geometry, roll back, and show them. A plan with an inclined
@@ -240,8 +246,14 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         void Place(object? sender, EventArgs e) => decided.TrySetResult(true);
         void Moved(object? sender, PoseChange change) => EntryGuard.Fire(async () =>
         {
-            Follow(plan, pipe, captured, jig, change);
-            await dispatcher.InvokeAsync(Refresh);
+            // Every Revit call goes through the dispatcher (spec, architecture), the preview's buffers included.
+            Result<int, InstrumentsError> redrawn = await dispatcher.InvokeAsync(app =>
+            {
+                Follow(plan, pipe, captured, jig, change);
+                return Refresh(app);
+            });
+            if (redrawn.IsFailure)
+                jig.Report(StatusLine.Warn(redrawn.Error.FullText));
         }, jig.Report);
 
         jig.PlaceRequested += Place;
@@ -352,6 +364,11 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         public bool Stopped { get; private set; }
 
         public int Placed { get; private set; }
+
+        /// <summary>Revit refused a placing click: the rest of the run commits with Place here.</summary>
+        public bool PanelOnly { get; private set; }
+
+        public void UsePanel() => PanelOnly = true;
 
         /// <summary>One more pick placed; the count so far.</summary>
         public int PlacedOne() => ++Placed;

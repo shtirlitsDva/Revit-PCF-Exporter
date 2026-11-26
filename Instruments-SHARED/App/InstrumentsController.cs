@@ -28,10 +28,11 @@ internal static class InstrumentsController
     public const string ProfilesFolder = @"X:\AutoCAD DRI - Revit\Instrument Profiles\";
 
     /// <summary>
-    /// How a placement is committed (spec, placement): ViewClick = live cursor jig, click in the view. If the spike shows
-    /// the live redraw fails, switch to <see cref="CommitBy.PanelButton"/> (dial / arrows + Place here) — one line.
+    /// How a placement is committed. Owner answer N3 (2026-11-26): no Revit call outside the dispatcher, so the dial and
+    /// arrows turn the preview and the panel's Place here commits (<see cref="CommitBy.PanelButton"/>). The live cursor
+    /// jig (<see cref="CommitBy.ViewClick"/>) needs direct calls while Revit waits in PickPoint; it stays dormant.
     /// </summary>
-    public const CommitBy DefaultCommit = CommitBy.ViewClick;
+    public const CommitBy DefaultCommit = CommitBy.PanelButton;
 
     private static Maybe<Session> session = Maybe<Session>.None;
 

@@ -9,29 +9,31 @@ Durable copies of the page: `docs/instruments/design-artifact-v1.html` (as appro
 </document-info>
 
 <v2-open-questions>
-Asked on artifact v2 (2026-11-26). Building proceeds on the RECOMMENDED default until answered; update this block
-when the owner answers.
-- NN seeds → default: one generated NN profile per pipe class (C02, C03, C08, C08_10_50, C08_65_500, S02, S03), each
+Asked on artifact v2 and on the owner-decisions page https://claude.ai/artifact/LgNh49Ao35Dw5pfiwJ4gfA. ANSWERED by
+the owner on 2026-11-26; the answers below are binding and override the artifact and the sections further down where
+they differ.
+- NN seeds → one generated NN profile per pipe class (C02, C03, C08, C08_10_50, C08_65_500, S02, S03), each
   instrument's takeoff = that class's `_TAP` pipe type.
-- Remembered angle (decision 7) → default: keep the number θ; candidates {θ, 360°−θ}; use the one whose world radial
-  is closer to the last placed instrument's world direction (a reversed pipe mirrors the cross-section, so 360°−θ is the
-  correct "flip"; 0°/180° never change). Lean flips when dot(newAxis·lean, lastAxis·lastLean) < 0.
-- Connect parts (ConnectTo) → default: NO, parity with today (parts positioned only; the takeoff is connected by Revit).
-- Extracted Pipe command → default: two commands, "Branch stub" (standard) and "Branch stub NN", each the old Pipe case
-  moved as is. `04 NN_Schedule.cs` stays (the NN variant uses it).
-- Commits → default: checkpoint commits on `feature/instruments`, no push. (Until answered: do NOT commit.)
-- Seeds on X: → default: the panel offers "Install starter profiles" when the folder is empty; nothing is written to X:
-  by the agent.
-- Dial vs cursor in the live jig, pipe flat on screen → default: a dial click or an arrow takes over from the cursor
-  until the next pick (otherwise the placing click re-reads the cursor and places the visible side instead of the dial's
-  angle; Mockup B's click does that). Alternative: flat views commit with "Place here". Views that show the pipe round
-  keep the mockup's behaviour (the cursor turns, the click places the cursor's angle).
-- Run-ending refusals (SPEC edit by the agent, 2026-11-26, NOT yet approved) → default: Revit refusing the placing
-  click, or any change to the model (read-only), ends the run with the reason (otherwise every pick fails the same way
-  until Esc). Alternatives: switch the rest of the run to "Place here" when the click is refused; or report and go on
-  as before.
-- The jig's direct Revit calls during PickPoint (architecture exception, SPEC edit by the agent, 2026-11-26, NOT yet
-  approved) → default: accepted, the live spike confirms it. Alternative: "Place here" everywhere (no live cursor jig).
+- Remembered angle (decision 7) → keep the number θ; candidates {θ, 360°−θ}; use the one whose world radial is closer
+  to the last placed instrument's world direction (a reversed pipe mirrors the cross-section, so 360°−θ is the correct
+  "flip"; 0°/180° never change). Lean flips when dot(newAxis·lean, lastAxis·lastLean) < 0.
+- Connect parts (ConnectTo) → NO, parity with today (parts positioned only; the takeoff is connected by Revit).
+- Extracted Pipe command → two commands, "Branch stub" (standard) and "Branch stub NN", each the old Pipe case moved as
+  is. `04 NN_Schedule.cs` stays (the NN variant uses it).
+- Commits → checkpoint commits on `feature/instruments`, no push.
+- Seeds on X: → the panel offers "Install starter profiles" when the folder is empty; nothing is written to X: by the
+  agent.
+- N3, direct Revit calls during a pick → NO exception: the dial and arrows turn the preview and the panel's "Place here"
+  commits, in every view (`CommitBy.PanelButton`). Every Revit call, preview redraws included, goes through the
+  dispatcher. The live cursor jig (`CommitBy.ViewClick`) is dormant code, not used.
+- N1, dial vs cursor on a pipe flat on screen → the dial takes over until the next pick. Applies only if the live cursor
+  jig is used again (see N3).
+- N2, which failures end a run → a refused placing click switches the rest of the run to "Place here"; only a model
+  Revit will not let us change (read-only) ends the run, like a failed pipe pick.
+- N5, the older projects' build failures (MEPUtils-2022/-2024 `#nullable` under C# 7.3, ModelessForms-2025 in a CLI
+  build) → fix them on this branch.
+- N6, the placement loop → move it into Core behind a step port, after the live test.
+- N7, the small items listed on the page → accepted as they are.
 - Live Revit → requested from the owner (Revit 2025 + Rvt.Mcp + model with pipes, NN pipe types, instrument families).
   Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
   RemoveServer outside API context, rotation direction on screen, the 45° landing, DPI, plan views, PressEscape, focus,
@@ -104,9 +106,9 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
   jig's status line (with its kind: info / warning) is the panel's one status line while the jig shows; what the panel
   says during a run goes there, and what the run says before the jig shows goes to the panel's line. A pick that can't
   be placed (not a straight pipe, the preview or the chain does not fit, Revit refuses the chain) is reported and the
-  next pick starts (decision 12); only a refusal that every pick would meet ends the run: no pick possible at all (no
-  model, a view that can't be used), Revit refusing the placing click, or Revit refusing any change to the model
-  (read-only).
+  next pick starts (decision 12). A refused placing click switches the rest of the run to "Place here" (owner answer
+  N2); only no pick possible at all (no model, a view that can't be used) or a model Revit will not let us change
+  (read-only) ends the run.
   The profile editor may read the model between placement steps: each read is one short dispatcher job, and only
   types not counted yet are counted, so it is not deferred like the panel's read.
 - **Editor footer scope:** the model line counts the types of the SELECTED item, as mockup C ("✓ All 3 types found" for
@@ -184,14 +186,14 @@ Modeless WPF window "Instruments", owned by Revit's main window (on top of Revit
 1. Pick a point on any pipe (any slope/direction). The point is projected onto the pipe centre line.
 2. A preview appears at the remembered angle (decision 7). The preview is built once per pick: create the chain in a
    transaction, read its geometry, roll back; turning it is then a rigid rotation about the pipe axis.
-3. Moving the cursor turns the preview around the pipe, snapping to the step; the panel dial/readout follow; clicking the
-   dial jumps to an angle. Cursor → angle = the cursor offset solved against the pipe cross-section as projected on
-   screen; degenerate when the pipe lies flat on screen (decision 11).
-4. Click places the real chain at that angle as ONE undo step (TransactionGroup assimilated). The next pick starts at
-   once (decision 12); Esc stops.
-- Preview tech: DirectContext3D server + a timer reading the cursor while Revit waits in PickPoint. Unproven → spike
-  first in live Revit 2025. FALLBACK if the live redraw fails: the preview turns only via the panel dial / arrow
-  buttons, and a Place button commits.
+3. The panel dial and arrows turn the preview around the pipe, snapping to the step; the readout follows (owner answer
+   N3: no cursor jig, see v2-open-questions). Dormant: moving the cursor turns the preview; cursor → angle = the cursor
+   offset solved against the pipe cross-section as projected on screen; degenerate when the pipe lies flat on screen
+   (decision 11).
+4. "Place here" in the panel places the real chain at that angle as ONE undo step (TransactionGroup assimilated). The
+   next pick starts at once (decision 12); Stop (or Esc during the pipe pick) stops.
+- Preview tech: DirectContext3D server, redrawn through the dispatcher after each turn. The panel dial / arrow buttons
+  turn it and a Place button commits (owner answer N3). The cursor timer while Revit waits in PickPoint is dormant.
 - Keyboard during a pick (e.g. a flip key) is unconfirmed; the panel Flip button works regardless.
 - Chain building (kept from today's `CreateOlet` + `createNextElement`):
   - Takeoff: dummy pipe of the instrument's pipe type, at the chosen angle θ around ANY pipe and at the instrument's
@@ -266,9 +268,8 @@ bad numbers…), never throws.
 - Revit edges (API thread): family catalog, pipe & point picker, chain builder (takeoff + mate), jig preview
   (DirectContext3D).
 - The windows NEVER call the Revit API directly: one `IRevitDispatcher` queues work on an ExternalEvent and returns a Task.
-  One exception, forced by the live jig: while a dispatcher job waits in Revit's PickPoint, no other job can run, so the
-  jig's cursor timer reads the view's window and zoom, and each turn asks Revit to redraw, directly. Whether Revit
-  allows that is the spike's question (build-order 1); the fallback (`CommitBy.PanelButton`) makes no such call.
+  No exception (owner answer N3, 2026-11-26): the preview's moves and redraws go through the dispatcher too, so the live
+  cursor jig, which would need direct calls while Revit waits in PickPoint, is not used.
 - Decided tech: CSharpFunctionalExtensions (`Maybe<T>`, `Result<T, InstrumentsError>`, `UnitResult<InstrumentsError>`;
   one error record with kind, code, message); System.Text.Json (built into .NET 8); CommunityToolkit.Mvvm 8.4; compiled
   XAML with NO inline styles — all styles in central `revit-shared-utilities-shared/02 Theme/Theme.xaml`, all colours in
