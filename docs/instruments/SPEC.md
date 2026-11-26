@@ -50,7 +50,9 @@ they differ.
     (N2). The panel dial and arrows turn the preview and Place here commits; `Dial` stays.
   - D6: a 45° single or hedgehog picked near a pipe end with its lean toward that end is NOT retried with the other
     lean: the start lean must fit (as the jig preview capture says); the pick fails with the reason.
-  - D7: publish the N6 build to X: once its review passes; the owner then tests that build.
+  - D7: publish the N6 build to X: once its review passes; the owner then tests that build. DONE 2026-11-27: commit
+    9d2a0ce, only `Instruments.dll` and `Norsyn.Instruments.Core.dll` (+ .pdb) replaced in `2025\RibbonPanel` (nothing
+    else changed since 4717766), hashes verified; previous folder backed up in `H:\Backups\NsRevitAddins-2026-11-27`.
 - Live results, Revit 2025, 2026-11-26 (model Veddelev, profile "Norsyn standard", builds rolled back):
   - Chain building: all 7 instruments on a horizontal DN100, a vertical DN65 and a sloped DN200 pipe, at 0/90/180/270°
     and with the lean flipped, plus the ROW and HH groups: every takeoff connected to the host, every part mated with a
