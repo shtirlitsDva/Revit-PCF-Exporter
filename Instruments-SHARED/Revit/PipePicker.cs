@@ -59,8 +59,7 @@ internal static class PipePicker
                     .Bind(frame => RevitModel.SpanOf(straight.Line, onAxis).Map(span => (Frame: frame, Span: span)));
             });
         return picked.IsSuccess
-            ? (RevitPipePick)new PipeOnModel(doc, pipe.Id, new PickedPipe(picked.Value.Frame, picked.Value.Span,
-                JigViews.CursorWorks(view.Value), CursorAngle.IsFlatOnScreen(picked.Value.Frame, JigViews.BasisOf(view.Value))))
+            ? (RevitPipePick)new PipeOnModel(doc, pipe.Id, new PickedPipe(picked.Value.Frame, picked.Value.Span))
             : (RevitPipePick)new UnusablePick(picked.Error);
     }
 

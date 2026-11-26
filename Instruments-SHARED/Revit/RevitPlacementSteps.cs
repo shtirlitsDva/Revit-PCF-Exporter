@@ -24,7 +24,7 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
     private readonly Dictionary<AlongPipe, IReadOnlyList<MemberMesh>> captures = [];
     private Maybe<PipeOnModel> picked = Maybe<PipeOnModel>.None;
 
-    /// <summary>True only while Revit's own pick loop runs (PickObject, or the dormant PickPoint), which is when Esc reaches it.</summary>
+    /// <summary>True only while Revit's own pick loop runs (PickObject), which is when Esc reaches it.</summary>
     private bool picking;
 
     public Task<Result<PipePick, InstrumentsError>> PickPipeAsync(Func<bool> stopped) =>
@@ -87,22 +87,6 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
             return Refresh(app);
         }));
 
-    public Task<Result<Maybe<JigPose>, InstrumentsError>> WaitForViewClickAsync(PosePreview pose, IJigChannel jig, Func<bool> stopped) =>
-        dispatcher.InvokeAsync(app =>
-        {
-            if (stopped())
-                return Maybe<JigPose>.None;
-            picking = true;
-            try
-            {
-                return WaitForViewClick(app, pose, jig);
-            }
-            finally
-            {
-                picking = false;
-            }
-        });
-
     public async Task<UnitResult<InstrumentsError>> BuildAsync(string undoName, IReadOnlyList<MemberPlacement> members) =>
         Unit(await dispatcher.InvokeAsync(app =>
         {
@@ -159,73 +143,6 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
         if (found.IsFailure)
             return found.Error;
         preview.Show(found.Value.Pipe.Document, found.Value.Meshes, frames);
-        return UnitResult.Success<InstrumentsError>();
-    }
-
-    /// <summary>
-    /// Dormant (owner answer N3): the live jig. The cursor turns the preview while Revit waits in PickPoint; inside this
-    /// job no other job can run, so the preview is drawn directly here.
-    /// </summary>
-    private Result<Maybe<JigPose>, InstrumentsError> WaitForViewClick(UIApplication app, PosePreview pose, IJigChannel jig)
-    {
-        if (app.ActiveUIDocument is not { } uidoc)
-            return InstrumentsError.NotFound("model.none", "The model was closed.");
-        View view = uidoc.ActiveView;
-        bool refreshRefused = false;
-
-        // Event handlers are entry points: each has its one guard, which reports on the jig's status line.
-        void Moved(object? sender, PoseChange change) => EntryGuard.Run(() =>
-        {
-            DrawNow(pose, jig, change);
-            if (refreshRefused) return;
-            if (!RevitModel.TryRefresh(uidoc))
-            {
-                refreshRefused = true; // say it once, not on every cursor tick
-                jig.Report(StatusLine.Warn("Revit does not redraw while it waits for the click; the preview turns when Revit redraws."));
-            }
-        }, jig.Report);
-
-        try
-        {
-            jig.PoseChanged += Moved;
-            Moved(this, PoseChange.Shape); // a flip or a dial click while Revit was between the preview and this job
-            using var tracker = new CursorTracker(uidoc, view, pose.Pipe.Frame, jig);
-            NativeMethods.FocusRevit(app.MainWindowHandle);
-            Result<Maybe<XYZ>, InstrumentsError> clicked = ViewClick.Wait(uidoc, view, RevitModel.ToXyz(pose.Pipe.Frame.Origin));
-            if (clicked.IsSuccess && clicked.Value.HasValue)
-                tracker.Update(); // the angle where the cursor was at the click, not at the last tick
-            return clicked.Map(click => click.Map(_ => jig.Pose));
-        }
-        finally
-        {
-            jig.PoseChanged -= Moved;
-        }
-    }
-
-    private void DrawNow(PosePreview pose, IJigChannel jig, PoseChange change)
-    {
-        switch (change)
-        {
-            case PoseChange.Angle:
-                preview.Move(pose.ForAngle(jig.Pose));
-                break;
-            case PoseChange.Shape:
-                UnitResult<InstrumentsError> drawn = pose.ForShape(jig.Pose, jig.Report) switch
-                {
-                    ShowCapture show => ShowNow(show.Lean, show.Frames),
-                    HidePreview => Hidden(),
-                };
-                if (drawn.IsFailure)
-                    jig.Report(StatusLine.Warn(drawn.Error.FullText));
-                break;
-            default:
-                throw new ArgumentOutOfRangeException(nameof(change), change, null);
-        }
-    }
-
-    private UnitResult<InstrumentsError> Hidden()
-    {
-        preview.Hide();
         return UnitResult.Success<InstrumentsError>();
     }
 

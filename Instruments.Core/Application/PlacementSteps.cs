@@ -36,12 +36,6 @@ public interface IPlacementSteps
     /// <summary>Hides the preview and redraws the view.</summary>
     Task<UnitResult<InstrumentsError>> HideAsync();
 
-    /// <summary>
-    /// Dormant (owner answer N3): the live cursor jig. One job that waits in Revit for the placing click while the cursor
-    /// turns the preview, applying <paramref name="preview"/>'s choices directly. None: Esc, or the run was stopped.
-    /// </summary>
-    Task<Result<Maybe<JigPose>, InstrumentsError>> WaitForViewClickAsync(PosePreview preview, IJigChannel jig, Func<bool> stopped);
-
     /// <summary>Places these chains as ONE undo step (placement step 4); a failure rolls everything back.</summary>
     Task<UnitResult<InstrumentsError>> BuildAsync(string undoName, IReadOnlyList<MemberPlacement> members);
 }
@@ -53,10 +47,10 @@ public interface IPlacementSteps
 public union PipePick(PickedPipe, PickCancelled, UnusablePick);
 
 /// <summary>
-/// A picked pipe, Revit-free: the frame at the picked cross-section, how far the pipe reaches from there
-/// (<see cref="PipeFit"/>), whether the cursor jig works in the view, and whether the view shows the pipe flat (decision 11).
+/// A picked pipe, Revit-free: the frame at the picked cross-section and how far the pipe reaches from there
+/// (<see cref="PipeFit"/>).
 /// </summary>
-public sealed record PickedPipe(PipeFrame Frame, PipeSpan Span, bool CursorWorks, bool FlatOnScreen);
+public sealed record PickedPipe(PipeFrame Frame, PipeSpan Span);
 
 public sealed record PickCancelled
 {
@@ -70,12 +64,6 @@ public static class PlacementErrors
 {
     /// <summary>Revit will not start a transaction (a read-only model): every later pick would meet it too, so the run ends.</summary>
     public const string StartRefused = "transaction.start";
-
-    /// <summary>Revit refused the placing click (dormant cursor jig): the rest of the run places with Place here.</summary>
-    public const string ClickRefused = "pick.click";
-
-    /// <summary>Revit refused the temporary work plane for the placing click: as <see cref="ClickRefused"/>.</summary>
-    public const string WorkPlaneRefused = "pick.workplane";
 
     /// <summary>The run was stopped between two steps of a pick; the run ends quietly, it is never reported.</summary>
     public const string Stopped = "run.stopped";

@@ -12,10 +12,9 @@ public sealed class PlacementRunTests
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(5);
     private static readonly PipeFrame Horizontal = Pipe(new Vec3(1, 0, 0), 57);
 
-    private static PickedPipe PipeWith(double upstreamMm, double downstreamMm, bool cursorWorks = false) =>
-        new(Horizontal, Span(upstreamMm, downstreamMm), cursorWorks, FlatOnScreen: false);
+    private static PickedPipe PipeWith(double upstreamMm, double downstreamMm) => new(Horizontal, Span(upstreamMm, downstreamMm));
 
-    private static PickedPipe LongPipe(bool cursorWorks = false) => PipeWith(5000, 5000, cursorWorks);
+    private static PickedPipe LongPipe() => PipeWith(5000, 5000);
 
     private static PlacementRequest Single(string id = "pt", double inclinationDeg = 90) =>
         new(PlacementPlans.For(Instrument(id, inclinationDeg)), "Place " + id.ToUpperInvariant());
@@ -43,7 +42,7 @@ public sealed class PlacementRunTests
             new RowSlot(Instrument("pt"), 0, Angle.Zero),
             new RowSlot(Instrument("tt45", 45), 150, Angle.Zero),
         ]), "Place ROW");
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(request, jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(request, jig);
         Assert.Equal(2, steps.Captures.Count);
 
         jig.FlipLean(); // row downstream, lean upstream: TT45's axis crosses the centre line 150 + 57 mm from the pick
@@ -63,7 +62,7 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps();
         var jig = new FakeJig();
 
-        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig)));
+        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps).PlaceAsync(Single(), jig)));
 
         Assert.Equal(0, outcome.Placed);
         Assert.Empty(steps.Builds);
@@ -76,7 +75,7 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps();
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Single(), jig);
 
         jig.Turn(Deg(90));
         Assert.Equal("move", steps.Calls[^1]);
@@ -88,7 +87,7 @@ public sealed class PlacementRunTests
         Assert.Equal(Deg(90), built.Angle);
         Assert.Equal(Deg(90), Assert.Single(jig.Committed).Angle);
         Assert.Contains(jig.Reports, r => r == StatusLine.Ok("Placed 1. Pick the next pipe, or press Esc to stop."));
-        Assert.Equal(2, jig.WaitingCount); // the next pick started at once (decision 12)
+        Assert.Equal(2, steps.Calls.Count(c => c == "pick")); // the next pick started at once (decision 12)
     }
 
     [Fact]
@@ -98,11 +97,11 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(new UnusablePick(InstrumentsError.Validation("pick.notpipe", "That is not a pipe.")));
         var jig = new FakeJig();
 
-        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig)));
+        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps).PlaceAsync(Single(), jig)));
 
         Assert.Equal(0, outcome.Placed);
         Assert.Contains(StatusLine.Warn("That is not a pipe. Pick another point on a pipe, or press Esc to stop."), jig.Reports);
-        Assert.Equal(2, jig.WaitingCount);
+        Assert.Equal(2, steps.Calls.Count(c => c == "pick"));
     }
 
     [Fact]
@@ -110,7 +109,7 @@ public sealed class PlacementRunTests
     {
         var steps = new FakeSteps { PickFailure = Maybe.From(InstrumentsError.NotFound("model.none", "Open a model to place instruments.")) };
 
-        InstrumentsError error = Fails(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), new FakeJig())));
+        InstrumentsError error = Fails(await Finish(new PlacementRun(steps).PlaceAsync(Single(), new FakeJig())));
 
         Assert.Equal("model.none", error.Code);
     }
@@ -122,7 +121,7 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps();
         steps.Picks.Enqueue(PipeWith(2490, 100));
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Row(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Row(), jig);
 
         (AlongPipe lean, IReadOnlyList<MemberPlacement> captured) = Assert.Single(steps.Captures); // downstream never reached Revit
         Assert.All(captured, m => Assert.True((m.WallPoint - Horizontal.Origin).Dot(Horizontal.Axis) <= 0));
@@ -140,7 +139,7 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps();
         steps.Picks.Enqueue(PipeWith(2490, 100));
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Row(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Row(), jig);
 
         jig.FlipRow();
         Assert.Equal("hide", steps.Calls[^1]);
@@ -160,7 +159,7 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps();
         steps.Picks.Enqueue(PipeWith(2490, 100));
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Row(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Row(), jig);
 
         jig.FlipRow(); // toward the end
         jig.PressPlace();
@@ -178,7 +177,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         steps.Picks.Enqueue(LongPipe()); // never picked
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Single(), jig);
 
         jig.PressPlace();
 
@@ -192,14 +191,14 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps { Build = _ => InstrumentsError.Revit("chain.part", "Revit refused the part.") };
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Single(), jig);
 
         jig.PressPlace();
         PlacementOutcome outcome = Ok(await Finish(run));
 
         Assert.Equal(0, outcome.Placed);
         Assert.Contains(StatusLine.Warn("Revit refused the part. Pick another point on a pipe, or press Esc to stop."), jig.Reports);
-        Assert.Equal(2, jig.WaitingCount);
+        Assert.Equal(2, steps.Calls.Count(c => c == "pick"));
     }
 
     [Fact]
@@ -208,13 +207,13 @@ public sealed class PlacementRunTests
         var steps = new FakeSteps();
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Single(), jig);
 
         jig.PressStop();
 
         Assert.Equal(0, Ok(await Finish(run)).Placed);
         Assert.Empty(steps.Builds);
-        Assert.Equal(1, jig.WaitingCount);
+        Assert.Equal(1, steps.Calls.Count(c => c == "pick"));
     }
 
     [Fact]
@@ -222,28 +221,12 @@ public sealed class PlacementRunTests
     {
         var steps = new FakeSteps { HoldPick = true };
         var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single(), jig);
+        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps).PlaceAsync(Single(), jig);
 
         jig.PressStop();
 
         Assert.Equal(0, Ok(await Finish(run)).Placed);
         Assert.Equal(1, steps.Cancels);
-    }
-
-    [Fact]
-    public async Task A_refused_placing_click_switches_the_rest_of_the_run_to_Place_here()
-    {
-        var steps = new FakeSteps { ViewClick = InstrumentsError.Revit(PlacementErrors.ClickRefused, "Revit refused the click.") };
-        steps.Picks.Enqueue(LongPipe(cursorWorks: true));
-        steps.Picks.Enqueue(LongPipe(cursorWorks: true));
-        var jig = new FakeJig();
-        Task<Result<PlacementOutcome, InstrumentsError>> run = new PlacementRun(steps, CommitBy.ViewClick).PlaceAsync(Single(), jig);
-
-        jig.PressStop(); // the second pick waits for Place here
-
-        Assert.Equal(0, Ok(await Finish(run)).Placed);
-        Assert.Equal([CommitBy.ViewClick, CommitBy.PanelButton], jig.CommitModes);
-        Assert.Contains(jig.Reports, r => r.Text.Contains("The rest of this run places with Place here."));
     }
 
     [Fact]
@@ -258,7 +241,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
         Task<Result<PlacementOutcome, InstrumentsError>> run =
-            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+            new PlacementRun(steps).PlaceAsync(Single("tt45", 45), jig);
 
         Assert.Equal(2, steps.Captures.Count); // both leans captured: a lean flip is not a rigid move
         jig.FlipLean();
@@ -282,7 +265,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
         Task<Result<PlacementOutcome, InstrumentsError>> run =
-            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+            new PlacementRun(steps).PlaceAsync(Single("tt45", 45), jig);
 
         jig.FlipLean();
         jig.PressPlace();
@@ -306,7 +289,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
 
-        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Row(), jig)));
+        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps).PlaceAsync(Row(), jig)));
 
         Assert.Equal(0, outcome.Placed);
         Assert.Single(steps.Captures); // no retry the other way
@@ -327,7 +310,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
 
-        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig)));
+        PlacementOutcome outcome = Ok(await Finish(new PlacementRun(steps).PlaceAsync(Single("tt45", 45), jig)));
 
         Assert.Equal(0, outcome.Placed);
         Assert.DoesNotContain(steps.Calls, c => c.StartsWith("show"));
@@ -341,7 +324,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
         Task<Result<PlacementOutcome, InstrumentsError>> run =
-            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+            new PlacementRun(steps).PlaceAsync(Single("tt45", 45), jig);
 
         jig.PressStop();
         steps.ReleaseCapture();
@@ -360,7 +343,7 @@ public sealed class PlacementRunTests
         steps.Picks.Enqueue(LongPipe());
         var jig = new FakeJig();
         Task<Result<PlacementOutcome, InstrumentsError>> run =
-            new PlacementRun(steps, CommitBy.PanelButton).PlaceAsync(Single("tt45", 45), jig);
+            new PlacementRun(steps).PlaceAsync(Single("tt45", 45), jig);
 
         jig.FlipLean(); // nothing listens yet: the pose changes, nothing is drawn
         Assert.DoesNotContain(steps.Calls, c => c.StartsWith("show"));
@@ -402,9 +385,6 @@ public sealed class PlacementRunTests
 
         public Func<IReadOnlyList<MemberPlacement>, UnitResult<InstrumentsError>> Build { get; init; } =
             _ => UnitResult.Success<InstrumentsError>();
-
-        /// <summary>What the dormant view click gives; by default a click at the jig's pose.</summary>
-        public Maybe<InstrumentsError> ViewClick { get; init; } = Maybe<InstrumentsError>.None;
 
         public List<string> Calls { get; } = [];
 
@@ -457,13 +437,6 @@ public sealed class PlacementRunTests
 
         public Task<UnitResult<InstrumentsError>> HideAsync() => Done("hide");
 
-        public Task<Result<Maybe<JigPose>, InstrumentsError>> WaitForViewClickAsync(PosePreview preview, IJigChannel jig, Func<bool> stopped)
-        {
-            Calls.Add("viewclick");
-            Result<Maybe<JigPose>, InstrumentsError> clicked = ViewClick.HasValue ? ViewClick.Value : Maybe.From(jig.Pose);
-            return Task.FromResult(clicked);
-        }
-
         public Task<UnitResult<InstrumentsError>> BuildAsync(string undoName, IReadOnlyList<MemberPlacement> members)
         {
             Builds.Add(members);
@@ -481,8 +454,6 @@ public sealed class PlacementRunTests
     {
         public JigPose Pose { get; private set; } = JigPose.Default;
 
-        public SnapStep Step => SnapStep.Fifteen;
-
         public event EventHandler<PoseChange>? PoseChanged;
 
         public event EventHandler? PlaceRequested;
@@ -491,25 +462,11 @@ public sealed class PlacementRunTests
 
         public List<StatusLine> Reports { get; } = [];
 
-        public List<CommitBy> CommitModes { get; } = [];
-
         public List<AlongPipe> RowDirections { get; } = [];
 
         public List<JigPose> Committed { get; } = [];
 
-        public int WaitingCount { get; private set; }
-
-        public JigPose Begin(PlacementPlan plan, PipeFrame pipe, CommitBy commitBy, bool pipeFlatOnScreen = false)
-        {
-            CommitModes.Add(commitBy);
-            return Pose;
-        }
-
-        public void WaitingForPipe() => WaitingCount++;
-
-        public void FollowCursor(CursorReading reading)
-        {
-        }
+        public JigPose Begin(PlacementPlan plan, PipeFrame pipe) => Pose;
 
         void IJigChannel.Committed(PipeFrame pipe, JigPose pose) => Committed.Add(pose);
 

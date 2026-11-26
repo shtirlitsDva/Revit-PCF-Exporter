@@ -24,20 +24,33 @@ they differ.
 - Seeds on X: → the panel offers "Install starter profiles" when the folder is empty; nothing is written to X: by the
   agent.
 - N3, direct Revit calls during a pick → NO exception: the dial and arrows turn the preview and the panel's "Place here"
-  commits, in every view (`CommitBy.PanelButton`). Every Revit call, preview redraws included, goes through the
-  dispatcher. The live cursor jig (`CommitBy.ViewClick`) is dormant code, not used.
-- N1, dial vs cursor on a pipe flat on screen → the dial takes over until the next pick. Applies only if the live cursor
-  jig is used again (see N3).
-- N2, which failures end a run → a refused placing click switches the rest of the run to "Place here"; only a model
-  Revit will not let us change (read-only) ends the run, like a failed pipe pick.
+  commits, in every view. Every Revit call, preview redraws included, goes through the dispatcher. The live cursor jig
+  that was kept dormant has been DELETED (round-2 answer D5).
+- N1, dial vs cursor on a pipe flat on screen → the dial takes over until the next pick. Lapsed with the cursor jig (D5):
+  the dial and arrows set any angle in every view, which is what decision 11 asks of the dial.
+- N2, which failures end a run → only a model Revit will not let us change (read-only) ends the run, like a failed pipe
+  pick. (Its other half, a refused placing click switching to "Place here", lapsed with the cursor jig, D5.)
 - N5, the older projects' build failures (MEPUtils-2022/-2024 `#nullable` under C# 7.3, ModelessForms-2025 in a CLI
   build) → fix them on this branch.
 - N6, the placement loop → move it into Core behind a step port, after the live test. DONE 2026-11-26 after the owner's
   run ("the addin works fine"): Core `PlacementRun` (the loop, run state, row retry, fit checks, flip warnings, N2
   recovery) and `PosePreview` (what a pose shows) behind `IPlacementSteps` (pick, capture a lean, show, move, hide,
-  build, the dormant view click; each one dispatcher job), implemented by the edge's `RevitPlacementSteps`. Unit-tested
-  with a fake step port. Not yet published to X: (the published build predates it).
+  build; each one dispatcher job), implemented by the edge's `RevitPlacementSteps`. Unit-tested with a fake step port.
+  Two review passes (2026-11-26/27); the dormant cursor jig deleted as part of it (D5).
 - N7, the small items listed on the page → accepted as they are.
+- Round 2 (decisions page, answered 2026-11-27):
+  - D1: the old CreateInstrumentation command STAYS for Revit 2022/2024 (`#if !REVIT2025`) until Instruments is built
+    for them. Approves the switch-over deviation.
+  - D2: Revit 2025's MEP menu slots 6/7 run "Branch stub" / "Branch stub NN". Approves the switch-over deviation.
+  - D3: production button = MyRibbonPanel ("MyRevitAddins") now; the Norsyn tab when NorsynApps is deployed to X:.
+    Approves the switch-over deviation.
+  - D4: the owner rebuilds and publishes ModelessForms-2025 from their machine (it has the IssuesManager packages).
+  - D5: the dormant cursor jig is DELETED as part of N6: `CommitBy`, the view click (`ViewClick`, `CursorTracker`),
+    the cursor maths (`CursorAngle`, `CursorGate`, `ViewWindow`), the dial take-over (N1) and the refused-click switch
+    (N2). The panel dial and arrows turn the preview and Place here commits; `Dial` stays.
+  - D6: a 45° single or hedgehog picked near a pipe end with its lean toward that end is NOT retried with the other
+    lean: the start lean must fit (as the jig preview capture says); the pick fails with the reason.
+  - D7: publish the N6 build to X: once its review passes; the owner then tests that build.
 - Live results, Revit 2025, 2026-11-26 (model Veddelev, profile "Norsyn standard", builds rolled back):
   - Chain building: all 7 instruments on a horizontal DN100, a vertical DN65 and a sloped DN200 pipe, at 0/90/180/270°
     and with the lean flipped, plus the ROW and HH groups: every takeoff connected to the host, every part mated with a
@@ -56,7 +69,8 @@ they differ.
     2590 mm pipe, both "connected"), so the row retry never triggered. Fixed by the fit check (jig preview capture).
   - The owner: "the addin works fine". Published to `X:\AutoCAD DRI - Revit\Addins\2025` on 2026-11-26 (see switch-over).
 - Live Revit → requested from the owner (Revit 2025 + Rvt.Mcp + model with pipes, NN pipe types, instrument families).
-  Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
+  (The cursor-jig items below — PickPoint, timer ticks, GetCursorPos/DPI, the 4 px dead zone, redraws outside API
+  context — lapsed with D5.) Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
   RemoveServer outside API context, rotation direction on screen, the 45° landing, DPI, plan views, PressEscape, focus,
   the starter profiles' part Rolls (all 0 today; the design page shows the TT 45° Sitrans_TS500 at `rollDeg: 90` —
   measure, don't guess), the two-lean preview capture and the row-direction retry, each part's level (a tall chain
@@ -89,14 +103,10 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
   set the roll.)
 - **Single instrument:** its takeoff sits at the picked cross-section; an inclined axis crosses the centre line R·cot α
   before it (the dummy pipe starts there). One function (`TakeoffGeometry`) holds that offset, for the spike to correct.
-- **Cursor → angle and dial:** ported from the artifact's Mockup B script (`angleFromCursor`, dial click), incl. the flat
-  rule: of U′ and V′ the longer one on screen, + or − end. Half a snap step rounds up. The preview starts at the
-  remembered angle and follows the cursor only once it has moved 4 px from where it was when the preview appeared
-  (`CursorGate`): the mockup turns on pointer movement, and a cursor still resting on the pipe gives a noise angle.
-  When the view shows the pipe flat, a dial click or an arrow takes over from the cursor for the rest of that pick, so
-  the click in the view places the angle the dial set (decision 11 overrides Mockup B's click, which re-reads the
-  cursor); the next pick follows the cursor again. Where the pipe shows round, the cursor keeps turning the preview after
-  a dial click (placement step 3). See v2-open-questions.
+- **Dial and arrows:** the dial click is ported from the artifact's Mockup B script (end view looking downstream, 0° up,
+  clockwise); the arrows turn one snap step. Half a snap step rounds up. The preview starts at the remembered angle.
+  They set any angle in every view, plan and elevation included (decision 11's dial). The cursor-to-angle maths, the
+  4 px cursor gate and the dial take-over were deleted with the cursor jig (round-2 answer D5).
 - **Remembered pose:** the angle per the decision 7 default; lean AND row direction keep their world direction (flip on a
   reversed pipe).
 - **Profile file rules:** `schemaVersion` required; a whole number > 1 stops the read with ONE `schema.newer` error
@@ -143,9 +153,8 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
   jig's status line (with its kind: info / warning) is the panel's one status line while the jig shows; what the panel
   says during a run goes there, and what the run says before the jig shows goes to the panel's line. A pick that can't
   be placed (not a straight pipe, the preview or the chain does not fit, Revit refuses the chain) is reported and the
-  next pick starts (decision 12). A refused placing click switches the rest of the run to "Place here" (owner answer
-  N2); only no pick possible at all (no model, a view that can't be used) or a model Revit will not let us change
-  (read-only) ends the run.
+  next pick starts (decision 12). Only no pick possible at all (no model, a view that can't be used) or a model Revit
+  will not let us change (read-only) ends the run (owner answer N2).
   The profile editor may read the model between placement steps: each read is one short dispatcher job, and only
   types not counted yet are counted, so it is not deferred like the panel's read.
 - **Editor footer scope:** the model line counts the types of the SELECTED item, as mockup C ("✓ All 3 types found" for
@@ -214,8 +223,9 @@ Modeless WPF window "Instruments", owned by Revit's main window (on top of Revit
 - Place button ("Place PT"); double-click an instrument places straight away. Status line.
 - During placement (jig): dial (pipe cross-section, end view looking downstream, 0° up, ticks every step, needle at
   current angle; clicking the dial sets the angle), big angle readout + name (Up / Down / Right, looking downstream /
-  Left, looking downstream / "N° from up, clockwise"), snap step, Lean row with Flip (only for inclination ≠ 90°),
-  key hints (click in view: place; Esc: stop; click the dial: set angle), status line.
+  Left, looking downstream / "N° from up, clockwise"), turn arrows, snap step, Lean row with Flip (only for
+  inclination ≠ 90°), key hints ("Place here: place · Stop: stop · Click the dial or the arrows: set angle"), the
+  Place here and Stop buttons (owner answer N3), status line.
 - Auto-loading missing families from a library: DEFERRED (JSON carries `schemaVersion` so a library path can be added later).
 </place-panel>
 
@@ -223,14 +233,12 @@ Modeless WPF window "Instruments", owned by Revit's main window (on top of Revit
 1. Pick a point on any pipe (any slope/direction). The point is projected onto the pipe centre line.
 2. A preview appears at the remembered angle (decision 7). The preview is built once per pick: create the chain in a
    transaction, read its geometry, roll back; turning it is then a rigid rotation about the pipe axis.
-3. The panel dial and arrows turn the preview around the pipe, snapping to the step; the readout follows (owner answer
-   N3: no cursor jig, see v2-open-questions). Dormant: moving the cursor turns the preview; cursor → angle = the cursor
-   offset solved against the pipe cross-section as projected on screen; degenerate when the pipe lies flat on screen
-   (decision 11).
+3. The panel dial and arrows turn the preview around the pipe, snapping to the step; the readout follows (owner answers
+   N3 and D5: no cursor jig).
 4. "Place here" in the panel places the real chain at that angle as ONE undo step (TransactionGroup assimilated). The
    next pick starts at once (decision 12); Stop (or Esc during the pipe pick) stops.
 - Preview tech: DirectContext3D server, redrawn through the dispatcher after each turn. The panel dial / arrow buttons
-  turn it and a Place button commits (owner answer N3). The cursor timer while Revit waits in PickPoint is dormant.
+  turn it and a Place button commits (owner answer N3).
 - Keyboard during a pick (e.g. a flip key) is unconfirmed; the panel Flip button works regardless.
 - Chain building (kept from today's `CreateOlet` + `createNextElement`):
   - Takeoff: dummy pipe of the instrument's pipe type, at the chosen angle θ around ANY pipe and at the instrument's
@@ -306,8 +314,8 @@ bad numbers…), never throws.
 - Revit edges (API thread): family catalog, pipe & point picker, chain builder (takeoff + mate), jig preview
   (DirectContext3D), the placement steps (`RevitPlacementSteps`: one dispatcher job per step).
 - The windows NEVER call the Revit API directly: one `IRevitDispatcher` queues work on an ExternalEvent and returns a Task.
-  No exception (owner answer N3, 2026-11-26): the preview's moves and redraws go through the dispatcher too, so the live
-  cursor jig, which would need direct calls while Revit waits in PickPoint, is not used.
+  No exception (owner answer N3, 2026-11-26): the preview's moves and redraws go through the dispatcher too. The live
+  cursor jig, which would need direct calls while Revit waits in PickPoint, was deleted (round-2 answer D5).
 - Decided tech: CSharpFunctionalExtensions (`Maybe<T>`, `Result<T, InstrumentsError>`, `UnitResult<InstrumentsError>`;
   one error record with kind, code, message); System.Text.Json (built into .NET 8); CommunityToolkit.Mvvm 8.4; compiled
   XAML with NO inline styles — all styles in central `revit-shared-utilities-shared/02 Theme/Theme.xaml`, all colours in
@@ -338,9 +346,9 @@ New: `Instruments-SHARED` + `Instruments-2025` (+ `Instruments.Core`, `Instrumen
 Norsyn tab, group "Instrumentation"; new control styles in `Theme.xaml`; `docs/agents/RULES.md`.
 Seed profiles: "Norsyn standard" (from CreateInstrumentation.cs) and "NN 2022" (from the NN file; each instrument's
 takeoff pipe type baked in).
-Done 2026-11-26, after the owner's live run ("the addin works fine") and request to publish. Three points DEVIATE from the
-text above and await the owner's answer (decisions page D1–D3): the `#if` instead of deleting, Branch stub in the menu
-slots instead of removing them, and the MyRibbonPanel button instead of the Norsyn tab.
+Done 2026-11-26, after the owner's live run ("the addin works fine") and request to publish. Three points differ from the
+text above, APPROVED by the owner on 2026-11-27 (round-2 answers D1–D3): the `#if` instead of deleting, Branch stub in
+the menu slots instead of removing them, and the MyRibbonPanel button now (the Norsyn tab once NorsynApps is on X:).
 - Removed for Revit 2025 only (`#if !REVIT2025`): the two old command files, the two old commands, and MEPUtils menu
   entries 6/7 and the ModelessForms entry 6. In those menu slots Revit 2025 shows "Branch stub" / "Branch stub NN" instead,
   so the old Pipe operation stays reachable from the MEP menu. Revit 2022/2024 keep the old command, because Instruments
@@ -352,6 +360,7 @@ slots instead of removing them, and the MyRibbonPanel button instead of the Nors
   not run; the windows simply close with Revit. Wiring it needs an AddIn entry in the shared `NsRevitAddins-2025.addin`
   (the owner's call, with D3).
 - Published: `2025\RibbonPanel` (MyRibbonPanel, MEPUtils, PDFExporter, Instruments + its DLLs) and `2025\MEPUtils`;
-  the previous folders are backed up in `H:\Backups\NsRevitAddins-2026-11-26`. ModelessForms-2025 is NOT rebuilt (it
-  lacks the IssuesManager packages locally), so its deployed "Create Instrument!" entry stays until it is.
+  the previous folders are backed up in `H:\Backups\NsRevitAddins-2026-11-26`. ModelessForms-2025 is NOT rebuilt here
+  (it lacks the IssuesManager packages locally); the owner rebuilds and publishes it (D4), and until then its deployed
+  "Create Instrument!" entry stays.
 </switch-over>

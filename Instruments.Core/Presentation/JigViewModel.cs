@@ -31,8 +31,9 @@ public sealed partial class SnapStepOption(SnapStep step, JigViewModel owner) : 
 
 /// <summary>
 /// The jig as the place panel shows it (spec, place panel → during placement): dial, angle readout and name, snap step,
-/// Lean with Flip (only for inclined chains), row direction (row groups), key hints and status. It is also the
-/// <see cref="IJigChannel"/> the Revit edge drives, so the cursor, the dial and the Flip buttons share one state.
+/// Lean with Flip (only for inclined chains), row direction (row groups), key hints, Place here, Stop and status. It is
+/// also the <see cref="IJigChannel"/> the placement run drives, so the preview follows the dial, the arrows and the Flip
+/// buttons (owner answers N3 and D5).
 /// </summary>
 public sealed partial class JigViewModel : ObservableObject, IJigChannel
 {
@@ -86,24 +87,8 @@ public sealed partial class JigViewModel : ObservableObject, IJigChannel
     [ObservableProperty]
     public partial bool ShowRowDirection { get; private set; }
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ViewNote), nameof(ShowViewNote))]
-    public partial bool PipeFlatOnScreen { get; private set; }
-
-    /// <summary>How this run commits: a click in the view, or the panel's "Place here" (the spike fallback).</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPlaceHere), nameof(KeyHints), nameof(ViewNote), nameof(ShowViewNote))]
-    public partial CommitBy CommitBy { get; private set; } = CommitBy.ViewClick;
-
-    public bool ShowPlaceHere => CommitBy == CommitBy.PanelButton;
-
-    /// <summary>The key hints under the dial (spec: click in view: place; Esc: stop; click the dial: set angle).</summary>
-    public string KeyHints => CommitBy switch
-    {
-        CommitBy.ViewClick => "Click in view: place · Esc: stop · Click the dial: set angle",
-        CommitBy.PanelButton => "Place here: place · Stop: stop · Click the dial or the arrows: set angle",
-        _ => throw new ArgumentOutOfRangeException(nameof(CommitBy), CommitBy, null),
-    };
+    /// <summary>The key hints under the dial (spec, place panel; owner answer N3: Place here commits).</summary>
+    public string KeyHints => "Place here: place · Stop: stop · Click the dial or the arrows: set angle";
 
     /// <summary>The jig's status line, with its kind (info, warning, done).</summary>
     [ObservableProperty]
@@ -115,16 +100,6 @@ public sealed partial class JigViewModel : ObservableObject, IJigChannel
     /// </summary>
     public event EventHandler<StatusLine>? Reported;
 
-    /// <summary>
-    /// The pipe lies flat on screen and the dial or an arrow set the angle in this pick: the cursor (which there only
-    /// picks a side) no longer turns the preview, so the click in the view places the angle that was set (decision 11:
-    /// "the panel dial sets any angle"). The next pick follows the cursor again.
-    /// </summary>
-    private bool pinned;
-
-    /// <summary>An angle is being chosen for a picked pipe (from <see cref="Begin"/> until the run waits for the next pipe).</summary>
-    private bool choosing;
-
     public JigPose Pose => new(Angle, Lean, RowDirection);
 
     public string AngleReadout => $"{Angle.Degrees:0.#}°";
@@ -135,23 +110,13 @@ public sealed partial class JigViewModel : ObservableObject, IJigChannel
 
     public string RowDirectionText => RowDirection == AlongPipe.Downstream ? "Row runs downstream" : "Row runs upstream";
 
-    public string ViewNote => (CommitBy, PipeFlatOnScreen) switch
-    {
-        (CommitBy.PanelButton, _) => "Turn the preview with the dial or the arrows, then press Place here.",
-        (_, true) => "The pipe lies flat on screen here: the cursor can only pick the visible side. Use the dial for any other angle.",
-        _ => "",
-    };
-
-    public bool ShowViewNote => ViewNote.Length > 0;
-
     /// <summary>"Last used · Up" — where the next placement starts.</summary>
     public string StartAtText => last.Match(
         l => $"Last used · {AngleText.Describe(l.Pose.Angle)}",
         () => $"Last used · {AngleText.Describe(Angle.Zero)}");
 
-    public JigPose Begin(PlacementPlan plan, PipeFrame pipe, CommitBy commitBy, bool pipeFlatOnScreen = false)
+    public JigPose Begin(PlacementPlan plan, PipeFrame pipe)
     {
-        CommitBy = commitBy;
         IReadOnlyList<Instrument> instruments = PlacementPlans.Instruments(plan);
         ShowLean = instruments.Any(i => !i.Inclination.IsNormal);
         ShowRowDirection = plan is RowPlan;
@@ -159,21 +124,9 @@ public sealed partial class JigViewModel : ObservableObject, IJigChannel
         Lean = start.Lean;
         RowDirection = start.RowDirection;
         Angle = start.Angle.SnapTo(Step);
-        PipeFlatOnScreen = pipeFlatOnScreen;
-        pinned = false;
-        choosing = true;
         IsActive = true;
-        Status = StatusLine.Info(commitBy == CommitBy.ViewClick
-            ? "Move the cursor around the pipe, or click the dial. Click in the view to place; Esc stops."
-            : "Turn the preview with the dial or the arrows. Place here places it; Stop stops.");
+        Status = StatusLine.Info("Turn the preview with the dial or the arrows. Place here places it; Stop stops.");
         return Pose;
-    }
-
-    public void FollowCursor(CursorReading reading)
-    {
-        if (pinned) return;
-        PipeFlatOnScreen = reading.PipeFlatOnScreen;
-        SetAngle(reading.Angle);
     }
 
     public void Committed(PipeFrame pipe, JigPose pose)
@@ -184,47 +137,23 @@ public sealed partial class JigViewModel : ObservableObject, IJigChannel
 
     public void UseRowDirection(AlongPipe direction) => RowDirection = direction;
 
-    public void WaitingForPipe()
-    {
-        choosing = false;
-        pinned = false;
-    }
-
     public void Report(StatusLine status)
     {
         Status = status;
         Reported?.Invoke(this, status);
     }
 
-    public void End()
-    {
-        IsActive = false;
-        PipeFlatOnScreen = false;
-    }
+    public void End() => IsActive = false;
 
     [RelayCommand]
-    private void DialClicked(DialClick click) => Guard(() => SetFromPanel(Dial.AngleAt(click.Dx, click.DyDown, Step)));
+    private void DialClicked(DialClick click) => Guard(() => SetAngle(Dial.AngleAt(click.Dx, click.DyDown, Step)));
 
-    /// <summary>Arrow buttons: one snap step anticlockwise / clockwise (also the fallback if the live preview fails).</summary>
+    /// <summary>Arrow buttons: one snap step anticlockwise / clockwise.</summary>
     [RelayCommand]
-    private void TurnBack() => Guard(() => SetFromPanel(Angle.FromDegrees(Angle.Degrees - (int)Step)));
+    private void TurnBack() => Guard(() => SetAngle(Angle.FromDegrees(Angle.Degrees - (int)Step)));
 
     [RelayCommand]
-    private void TurnOn() => Guard(() => SetFromPanel(Angle.FromDegrees(Angle.Degrees + (int)Step)));
-
-    /// <summary>
-    /// An angle from the dial or the arrows. In the live jig on a pipe flat on screen it takes over from the cursor for
-    /// this pick; elsewhere the cursor keeps turning the preview (placement step 3).
-    /// </summary>
-    private void SetFromPanel(Angle angle)
-    {
-        if (choosing && CommitBy == CommitBy.ViewClick && PipeFlatOnScreen && !pinned)
-        {
-            pinned = true;
-            Report(StatusLine.Info("The dial sets the angle now; the cursor no longer turns the preview. Click in the view to place it there."));
-        }
-        SetAngle(angle);
-    }
+    private void TurnOn() => Guard(() => SetAngle(Angle.FromDegrees(Angle.Degrees + (int)Step)));
 
     [RelayCommand]
     private void PlaceHere() => Guard(() => PlaceRequested?.Invoke(this, EventArgs.Empty));

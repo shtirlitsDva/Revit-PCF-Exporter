@@ -329,64 +329,24 @@ public sealed class JigViewModelTests
     private static readonly PlacementPlan Tt45 = PlacementPlans.For(Instrument("tt45", 45));
 
     [Fact]
-    public void Cursor_and_dial_set_the_snapped_angle_and_raise_a_turn()
+    public void The_dial_and_the_arrows_set_the_snapped_angle_and_raise_a_turn()
     {
         var jig = new JigViewModel(SnapStep.Fifteen);
         var changes = new List<PoseChange>();
         jig.PoseChanged += (_, c) => changes.Add(c);
-        jig.Begin(Tt45, East, CommitBy.ViewClick);
+        jig.Begin(Tt45, East);
 
-        jig.FollowCursor(new CursorReading(Deg(62), PipeFlatOnScreen: false));
+        jig.DialClickedCommand.Execute(new DialClick(8.8, -4.7)); // 62° from the top
         Assert.Equal(60, jig.Angle.Degrees);
         Assert.Equal("60°", jig.AngleReadout);
         Assert.Equal("60° from up, clockwise", jig.AngleName);
 
-        jig.DialClickedCommand.Execute(new DialClick(10, 0));
+        jig.TurnOnCommand.Execute(null);
+        jig.TurnOnCommand.Execute(null);
         Assert.Equal("Right, looking downstream", jig.AngleName);
-        Assert.Equal([PoseChange.Angle, PoseChange.Angle], changes);
-    }
-
-    [Fact]
-    public void The_dial_takes_over_from_the_cursor_until_the_next_pick()
-    {
-        // Decision 11: in a plan view the cursor gives only the visible sides; the dial must be able to set any angle and
-        // the click in the view must place it.
-        var jig = new JigViewModel(SnapStep.Fifteen);
-        jig.Begin(Tt45, East, CommitBy.ViewClick, pipeFlatOnScreen: true);
-        jig.FollowCursor(new CursorReading(Deg(90), PipeFlatOnScreen: true));
-        jig.DialClickedCommand.Execute(new DialClick(0, -10)); // Up
-        Assert.Equal(0, jig.Angle.Degrees);
-        Assert.Contains("Click in the view to place it there", jig.Status.Text);
-        jig.FollowCursor(new CursorReading(Deg(270), PipeFlatOnScreen: true)); // the click lands left of the pipe
-        Assert.Equal(0, jig.Angle.Degrees);
-
-        jig.WaitingForPipe();
-        jig.Begin(Tt45, East, CommitBy.ViewClick, pipeFlatOnScreen: true);
-        jig.FollowCursor(new CursorReading(Deg(270), PipeFlatOnScreen: true));
-        Assert.Equal(270, jig.Angle.Degrees);
-    }
-
-    [Fact]
-    public void In_a_view_that_shows_the_pipe_round_the_cursor_keeps_turning_after_a_dial_click()
-    {
-        // Placement step 3: moving the cursor turns the preview; the dial jumps to an angle.
-        var jig = new JigViewModel(SnapStep.Fifteen);
-        jig.Begin(Tt45, East, CommitBy.ViewClick);
-        jig.DialClickedCommand.Execute(new DialClick(10, 0)); // Right
-        Assert.Equal(90, jig.Angle.Degrees);
-        jig.FollowCursor(new CursorReading(Deg(135), PipeFlatOnScreen: false));
-        Assert.Equal(135, jig.Angle.Degrees);
-    }
-
-    [Fact]
-    public void A_dial_click_between_picks_does_not_take_over_or_ask_for_a_click()
-    {
-        var jig = new JigViewModel(SnapStep.Fifteen);
-        jig.Begin(Tt45, East, CommitBy.ViewClick, pipeFlatOnScreen: true);
-        jig.WaitingForPipe(); // placed; Revit waits for the next pipe
-        StatusLine before = jig.Status;
-        jig.DialClickedCommand.Execute(new DialClick(0, -10));
-        Assert.Equal(before, jig.Status);
+        jig.TurnBackCommand.Execute(null);
+        Assert.Equal(75, jig.Angle.Degrees);
+        Assert.Equal([PoseChange.Angle, PoseChange.Angle, PoseChange.Angle, PoseChange.Angle], changes);
     }
 
     [Fact]
@@ -405,10 +365,10 @@ public sealed class JigViewModelTests
     public void Flip_changes_the_shape_and_shows_only_for_inclined_chains()
     {
         var jig = new JigViewModel(SnapStep.Fifteen);
-        jig.Begin(PlacementPlans.For(Instrument("pt")), East, CommitBy.ViewClick);
+        jig.Begin(PlacementPlans.For(Instrument("pt")), East);
         Assert.False(jig.ShowLean);
 
-        jig.Begin(Tt45, East, CommitBy.ViewClick);
+        jig.Begin(Tt45, East);
         Assert.True(jig.ShowLean);
         var changes = new List<PoseChange>();
         jig.PoseChanged += (_, c) => changes.Add(c);
@@ -422,13 +382,13 @@ public sealed class JigViewModelTests
     public void Next_pick_starts_from_the_last_placement_mirrored_on_a_reversed_pipe()
     {
         var jig = new JigViewModel(SnapStep.Fifteen);
-        jig.Begin(Tt45, East, CommitBy.ViewClick);
-        jig.FollowCursor(new CursorReading(Deg(60), false));
+        jig.Begin(Tt45, East);
+        for (int i = 0; i < 4; i++) jig.TurnOnCommand.Execute(null); // 60°
         jig.FlipLeanCommand.Execute(null);
         jig.Committed(East, jig.Pose);
         Assert.Equal("Last used · 60° from up, clockwise", jig.StartAtText);
 
-        JigPose next = jig.Begin(Tt45, West, CommitBy.ViewClick);
+        JigPose next = jig.Begin(Tt45, West);
         Assert.Equal(300, next.Angle.Degrees);
         Assert.Equal(AlongPipe.Downstream, next.Lean); // upstream on the east pipe = downstream on the west pipe
     }
@@ -437,29 +397,24 @@ public sealed class JigViewModelTests
     public void Changing_the_step_resnaps_the_angle()
     {
         var jig = new JigViewModel(SnapStep.Five);
-        jig.Begin(Tt45, East, CommitBy.ViewClick);
-        jig.FollowCursor(new CursorReading(Deg(35), false));
+        jig.Begin(Tt45, East);
+        for (int i = 0; i < 7; i++) jig.TurnOnCommand.Execute(null); // 35°
         jig.Step = SnapStep.FortyFive;
         Assert.Equal(45, jig.Angle.Degrees);
         Assert.True(jig.StepOptions.Single(o => o.Step == SnapStep.FortyFive).IsSelected);
     }
 
     [Fact]
-    public void Panel_commit_mode_shows_Place_here_and_raises_it()
+    public void Place_here_and_Stop_are_raised_from_the_panel()
     {
+        // Owner answers N3 and D5: the panel's Place here commits in every view.
         var jig = new JigViewModel(SnapStep.Fifteen);
         int placed = 0, stopped = 0;
         jig.PlaceRequested += (_, _) => placed++;
         jig.StopRequested += (_, _) => stopped++;
 
-        jig.Begin(Tt45, East, CommitBy.ViewClick);
-        Assert.False(jig.ShowPlaceHere);
-        Assert.Equal("Click in view: place · Esc: stop · Click the dial: set angle", jig.KeyHints);
-
-        jig.Begin(Tt45, East, CommitBy.PanelButton);
-        Assert.True(jig.ShowPlaceHere);
-        jig.TurnOnCommand.Execute(null);
-        Assert.Equal(15, jig.Angle.Degrees);
+        jig.Begin(Tt45, East);
+        Assert.Equal("Place here: place · Stop: stop · Click the dial or the arrows: set angle", jig.KeyHints);
         jig.PlaceHereCommand.Execute(null);
         jig.StopCommand.Execute(null);
         Assert.Equal((1, 1), (placed, stopped));
@@ -470,7 +425,7 @@ public sealed class JigViewModelTests
     {
         var jig = new JigViewModel(SnapStep.Fifteen);
         Profile standard = StarterProfiles.All()[0];
-        jig.Begin(PlacementPlans.For(standard.Groups[0], standard), East, CommitBy.ViewClick);
+        jig.Begin(PlacementPlans.For(standard.Groups[0], standard), East);
         Assert.True(jig.ShowRowDirection);
         jig.FlipRowDirectionCommand.Execute(null);
         Assert.Equal("Row runs upstream", jig.RowDirectionText);

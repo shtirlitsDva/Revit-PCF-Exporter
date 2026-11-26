@@ -27,13 +27,6 @@ internal static class InstrumentsController
     /// <summary>Owner decision 2: one fixed shared folder for everyone.</summary>
     public const string ProfilesFolder = @"X:\AutoCAD DRI - Revit\Instrument Profiles\";
 
-    /// <summary>
-    /// How a placement is committed. Owner answer N3 (2026-11-26): no Revit call outside the dispatcher, so the dial and
-    /// arrows turn the preview and the panel's Place here commits (<see cref="CommitBy.PanelButton"/>). The live cursor
-    /// jig (<see cref="CommitBy.ViewClick"/>) needs direct calls while Revit waits in PickPoint; it stays dormant.
-    /// </summary>
-    public const CommitBy DefaultCommit = CommitBy.PanelButton;
-
     private static Maybe<Session> session = Maybe<Session>.None;
 
     public static void ShowOrActivate(UIApplication app)
@@ -85,8 +78,9 @@ internal static class InstrumentsController
                 model = new RevitModelSource(dispatcher, app, text => report(text));
                 undo.Push(model.Dispose);
                 library = new ProfileLibrary(new FileProfileStore(ProfilesFolder));
-                // The loop is Core's (owner answer N6); the Revit edge supplies its steps, each one dispatcher job.
-                var placement = new PlacementRun(new RevitPlacementSteps(dispatcher, preview, app.MainWindowHandle), DefaultCommit);
+                // The loop is Core's (owner answer N6); the Revit edge supplies its steps, each one dispatcher job. The
+                // dial and arrows turn the preview and Place here commits (owner answers N3 and D5).
+                var placement = new PlacementRun(new RevitPlacementSteps(dispatcher, preview, app.MainWindowHandle));
                 panel = new PlacePanelViewModel(library, model, placement, new FileSettingsStore(FileSettingsStore.DefaultPath), OpenEditor);
                 report = panel.ReportProblem;
                 panelWindow = new PlacePanelWindow(panel, CloseEditor);

@@ -166,16 +166,13 @@
                 </Grid>
 
                 <TextBlock Text="{Binding Jig.KeyHints}" Style="{StaticResource Text.Hint}" Margin="0,8,0,0"/>
-                <TextBlock Text="{Binding Jig.ViewNote}" Style="{StaticResource Text.Hint}" Margin="0,4,0,0" TextWrapping="Wrap"
-                           Visibility="{Binding Jig.ShowViewNote, Converter={StaticResource BoolToVisibility}}"/>
 
                 <Grid Margin="0,8,0,0">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <Button Content="Place here" Command="{Binding Jig.PlaceHereCommand}" Margin="0,0,6,0"
-                            Visibility="{Binding Jig.ShowPlaceHere, Converter={StaticResource BoolToVisibility}}"/>
+                    <Button Content="Place here" Command="{Binding Jig.PlaceHereCommand}" Margin="0,0,6,0"/>
                     <Button Grid.Column="1" Content="Stop" Style="{StaticResource Button.Secondary}" Command="{Binding Jig.StopCommand}"/>
                 </Grid>
 

@@ -68,7 +68,7 @@ internal sealed class FakeModel(ModelInventory inventory) : IModelSource
         profile.Instruments.Select(i => i.Takeoff.PipeType.Value).Distinct());
 }
 
-/// <summary>Plays a scripted placement: one pick on the given pipe, optional cursor moves, then commits N times.</summary>
+/// <summary>Plays a scripted placement: one pick on the given pipe, optional panel turns, then commits N times.</summary>
 internal sealed class FakePlacement : IPlacementService
 {
     public List<PlacementRequest> Requests { get; } = [];
@@ -92,7 +92,7 @@ internal sealed class FakePlacement : IPlacementService
             await FirstPick.Value.Task;
         for (int i = 0; i < Commits; i++)
         {
-            jig.Begin(request.Plan, Pipe, CommitBy.ViewClick);
+            jig.Begin(request.Plan, Pipe);
             if (Throws)
                 throw new InvalidOperationException("The external event was disposed.");
             DuringPick(jig);

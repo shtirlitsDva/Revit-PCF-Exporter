@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Plumbing;
-using Autodesk.Revit.UI;
 using CSharpFunctionalExtensions;
 using Norsyn.Instruments.Application;
 using Norsyn.Instruments.Domain;
@@ -137,23 +136,6 @@ internal static class RevitModel
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
             return InstrumentsError.Revit(PlacementErrors.StartRefused, $"Revit refused {what}: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// Redraws the view from outside a request (a cursor tick, a dial click while Revit waits in a pick). False when Revit
-    /// refuses outside API context, which the live spike has to settle.
-    /// </summary>
-    public static bool TryRefresh(UIDocument uidoc)
-    {
-        try
-        {
-            uidoc.RefreshActiveView();
-            return true;
-        }
-        catch (Autodesk.Revit.Exceptions.InvalidOperationException)
-        {
-            return false;
         }
     }
 

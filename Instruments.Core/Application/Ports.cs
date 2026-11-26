@@ -51,8 +51,8 @@ public sealed record CountAll
 public interface IPlacementService
 {
     /// <summary>
-    /// Picks and places until the user presses Esc (decision 12): pick a point on a pipe, turn the preview with the
-    /// cursor or the panel, click to place as one undo step, next pick at once. The jig channel carries the shared state.
+    /// Picks and places until the user presses Esc or Stop (decision 12): pick a point on a pipe, turn the preview with
+    /// the panel, Place here places it as one undo step, next pick at once. The jig channel carries the shared state.
     /// </summary>
     Task<Result<PlacementOutcome, InstrumentsError>> PlaceAsync(PlacementRequest request, IJigChannel jig);
 }
@@ -76,7 +76,7 @@ public interface ISettingsStore
     UnitResult<InstrumentsError> Save(PanelSettings settings);
 }
 
-/// <summary>What changed in the pose: the angle (cursor, dial, arrows) or the shape (lean or row direction flipped).</summary>
+/// <summary>What changed in the pose: the angle (dial, arrows) or the shape (lean or row direction flipped).</summary>
 public enum PoseChange
 {
     Angle,
@@ -84,48 +84,26 @@ public enum PoseChange
 }
 
 /// <summary>
-/// How the click that places is given (spec, placement → preview tech). Cursor: the live jig, a click in the view.
-/// Panel: the fallback if Revit does not redraw during a pick; the preview turns via the dial and arrows, and the
-/// panel's "Place here" button commits.
-/// </summary>
-public enum CommitBy
-{
-    ViewClick,
-    PanelButton,
-}
-
-/// <summary>
-/// The jig state shared by the Revit edge (preview, cursor timer, commit) and the place panel (dial, readout, Flip).
+/// The jig state shared by the placement run (preview, commit) and the place panel (dial, arrows, readout, Flip, Place
+/// here, Stop). Owner answers N3 and D5: the dial and arrows turn the preview and Place here commits, in every view.
 /// Implemented by the panel's jig view model; both sides run on Revit's UI thread.
 /// </summary>
 public interface IJigChannel
 {
-    /// <summary>
-    /// A new pick: shows the jig for this plan and returns where it starts (decision 7). <paramref name="pipeFlatOnScreen"/>:
-    /// the view shows the pipe flat (decision 11), so the cursor only picks a side and the dial sets any angle.
-    /// </summary>
-    JigPose Begin(PlacementPlan plan, PipeFrame pipe, CommitBy commitBy, bool pipeFlatOnScreen = false);
+    /// <summary>A new pick: shows the jig for this plan and returns where it starts (decision 7).</summary>
+    JigPose Begin(PlacementPlan plan, PipeFrame pipe);
 
-    /// <summary>The run waits for the next pipe pick: no angle is being chosen until the next <see cref="Begin"/>.</summary>
-    void WaitingForPipe();
-
-    /// <summary>The current pose; the preview reads it on every redraw, the commit at the click.</summary>
+    /// <summary>The current pose; the preview reads it on every redraw, Place here at the press.</summary>
     JigPose Pose { get; }
 
-    /// <summary>The snap step the cursor angle is rounded to (rounded once, so a 10° step never double-rounds).</summary>
-    SnapStep Step { get; }
-
-    /// <summary>Raised when the pose changes from the cursor or the panel.</summary>
+    /// <summary>Raised when the dial, an arrow or a Flip button changes the pose.</summary>
     event EventHandler<PoseChange> PoseChanged;
 
-    /// <summary>Raised by the panel's "Place here" button (<see cref="CommitBy.PanelButton"/> only).</summary>
+    /// <summary>Raised by the panel's "Place here" button.</summary>
     event EventHandler PlaceRequested;
 
     /// <summary>Raised by the panel's Stop button: ends the run like Esc.</summary>
     event EventHandler StopRequested;
-
-    /// <summary>The cursor moved over the view.</summary>
-    void FollowCursor(CursorReading reading);
 
     /// <summary>A placement was made at <paramref name="pose"/> on this pipe; the next one starts from it.</summary>
     void Committed(PipeFrame pipe, JigPose pose);

@@ -10,14 +10,10 @@ namespace Norsyn.Instruments.Application;
 /// N6): pick a pipe → preview at the remembered pose → turn it → commit as one undo step → next pick at once; Esc (or the
 /// panel's Stop) ends the run. Each Revit step is its own dispatcher job, so between steps the API is free and the panel
 /// stays live. A pick that can't be placed (not a straight pipe, the preview or the chain does not fit) is reported and
-/// the next pick starts. A refused placing click switches the rest of the run to Place here; only no pick at all or a
-/// model Revit will not change ends the run (owner answer N2).
-/// <para>
-/// <see cref="CommitBy.PanelButton"/> is the default (owner answer N3): the dial and arrows turn the preview, Place here
-/// commits. <see cref="CommitBy.ViewClick"/>, the live cursor jig, is dormant.
-/// </para>
+/// the next pick starts; only no pick at all or a model Revit will not change ends the run (owner answer N2). The dial
+/// and arrows turn the preview and the panel's Place here commits, in every view (owner answers N3 and D5).
 /// </summary>
-public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPlacementService
+public sealed class PlacementRun(IPlacementSteps steps) : IPlacementService
 {
     public async Task<Result<PlacementOutcome, InstrumentsError>> PlaceAsync(PlacementRequest request, IJigChannel jig)
     {
@@ -34,7 +30,6 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
         {
             while (!run.Stopped)
             {
-                jig.WaitingForPipe();
                 Result<PipePick, InstrumentsError> picked = await steps.PickPipeAsync(() => run.Stopped);
                 if (picked.IsFailure)
                     return picked.Error; // no pick was possible at all (no model, a view that can't be used)
@@ -43,7 +38,7 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
                 Result<bool, InstrumentsError> nextPick = picked.Value switch
                 {
                     PickCancelled => Result.Success<bool, InstrumentsError>(false), // Esc or Stop
-                    UnusablePick unusable => Recovered(unusable.Error, jig, run),
+                    UnusablePick unusable => Recovered(unusable.Error, jig),
                     PickedPipe pipe => await PlaceOnAsync(request, pipe, jig, run),
                 };
                 if (nextPick.IsFailure)
@@ -61,37 +56,29 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     }
 
     /// <summary>
-    /// Steps 2–4 for one picked pipe: preview, turn, place. True: pick the next pipe; false: Esc or Stop; a failure ends
-    /// the run (<see cref="Recovered"/>).
+    /// Steps 2–4 for one picked pipe: preview, turn, place. True: pick the next pipe; false: Stop; a failure ends the run
+    /// (<see cref="Recovered"/>).
     /// </summary>
     private async Task<Result<bool, InstrumentsError>> PlaceOnAsync(PlacementRequest request, PickedPipe pipe, IJigChannel jig, RunState run)
     {
-        CommitBy mode = pipe.CursorWorks && !run.PanelOnly ? commitBy : CommitBy.PanelButton;
-        JigPose start = jig.Begin(request.Plan, pipe.Frame, mode, pipe.FlatOnScreen);
+        JigPose start = jig.Begin(request.Plan, pipe.Frame);
         Result<PosePreview, InstrumentsError> shown = await ShowPreviewAsync(request.Plan, pipe, start, jig, run);
         if (run.Stopped)
             return false; // a Stop between the capture jobs: nothing more to say or draw
         if (shown.IsFailure)
-            return Recovered(shown.Error, jig, run);
+            return Recovered(shown.Error, jig);
 
-        Result<Maybe<JigPose>, InstrumentsError> committed = mode switch
-        {
-            CommitBy.ViewClick => await steps.WaitForViewClickAsync(shown.Value, jig, () => run.Stopped),
-            CommitBy.PanelButton => await WaitForPanelAsync(shown.Value, jig, run),
-            _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, null),
-        };
-        if (committed.IsFailure)
-            return Recovered(committed.Error, jig, run);
-        if (committed.Value.HasNoValue || run.Stopped)
-            return false; // Esc or Stop
+        Maybe<JigPose> committed = await WaitForPanelAsync(shown.Value, jig, run);
+        if (committed.HasNoValue || run.Stopped)
+            return false; // Stop
 
-        JigPose pose = committed.Value.Value;
+        JigPose pose = committed.Value;
         UnitResult<InstrumentsError> placeable = shown.Value.Placeable(pose); // off the pipe end, or a lean Revit refused
         if (placeable.IsFailure)
-            return Recovered(placeable.Error, jig, run);
+            return Recovered(placeable.Error, jig);
         UnitResult<InstrumentsError> built = await steps.BuildAsync(request.UndoName, shown.Value.MembersAt(pose));
         if (built.IsFailure)
-            return Recovered(built.Error, jig, run);
+            return Recovered(built.Error, jig);
         jig.Committed(pipe.Frame, pose); // the pose that was placed, not a dial click since
         jig.Report(StatusLine.Ok($"Placed {run.PlacedOne()}. Pick the next pipe, or press Esc to stop."));
         return true;
@@ -100,19 +87,12 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     /// <summary>
     /// This pick can't be placed (Build and the capture roll back on failure, so nothing is left behind; the next pick's
     /// job hides the preview): say why on the visible status line and go on with the next pick (true); Esc still stops.
-    /// Owner answer N2: a refused placing click switches the rest of the run to Place here; only a model Revit will not
-    /// let us change ends the run, like a failed pipe pick.
+    /// Owner answer N2: only a model Revit will not let us change ends the run, like a failed pipe pick.
     /// </summary>
-    private static Result<bool, InstrumentsError> Recovered(InstrumentsError error, IJigChannel jig, RunState run)
+    private static Result<bool, InstrumentsError> Recovered(InstrumentsError error, IJigChannel jig)
     {
         if (error.Code is PlacementErrors.StartRefused)
             return error;
-        if (error.Code is PlacementErrors.ClickRefused or PlacementErrors.WorkPlaneRefused)
-        {
-            run.UsePanel();
-            jig.Report(StatusLine.Warn($"{error.FullText} The rest of this run places with Place here. Pick another point on a pipe, or press Esc to stop."));
-            return true;
-        }
         jig.Report(StatusLine.Warn($"{error.FullText} Pick another point on a pipe, or press Esc to stop."));
         return true;
     }
@@ -180,7 +160,7 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     }
 
     /// <summary>Steps 3–4: the dial and arrows turn the preview; the panel's Place here commits, Stop ends.</summary>
-    private async Task<Result<Maybe<JigPose>, InstrumentsError>> WaitForPanelAsync(PosePreview preview, IJigChannel jig, RunState run)
+    private async Task<Maybe<JigPose>> WaitForPanelAsync(PosePreview preview, IJigChannel jig, RunState run)
     {
         var decided = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Place(object? sender, EventArgs e) => decided.TrySetResult(true);
@@ -223,8 +203,8 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     };
 
     /// <summary>
-    /// The state of one run shared by the loop and the Stop button: stopped, the count placed, Place-here-only after a
-    /// refused click, and the pending panel decision (Stop then answers "stop"). All of it runs on Revit's UI thread.
+    /// The state of one run shared by the loop and the Stop button: stopped, the count placed, and the pending panel
+    /// decision (Stop then answers "stop"). All of it runs on Revit's UI thread.
     /// </summary>
     private sealed class RunState
     {
@@ -233,11 +213,6 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
         public bool Stopped { get; private set; }
 
         public int Placed { get; private set; }
-
-        /// <summary>Revit refused a placing click: the rest of the run commits with Place here.</summary>
-        public bool PanelOnly { get; private set; }
-
-        public void UsePanel() => PanelOnly = true;
 
         /// <summary>One more pick placed; the count so far.</summary>
         public int PlacedOne() => ++Placed;
