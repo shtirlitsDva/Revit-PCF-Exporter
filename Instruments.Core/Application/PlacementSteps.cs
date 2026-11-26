@@ -76,4 +76,7 @@ public static class PlacementErrors
 
     /// <summary>Revit refused the temporary work plane for the placing click: as <see cref="ClickRefused"/>.</summary>
     public const string WorkPlaneRefused = "pick.workplane";
+
+    /// <summary>The run was stopped between two steps of a pick; the run ends quietly, it is never reported.</summary>
+    public const string Stopped = "run.stopped";
 }

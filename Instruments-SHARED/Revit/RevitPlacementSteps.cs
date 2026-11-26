@@ -123,7 +123,7 @@ internal sealed class RevitPlacementSteps(IRevitDispatcher dispatcher, PreviewSe
             return straight.Error;
         Line line = straight.Value.Line;
         if (line.Project(RevitModel.ToXyz(on.Pipe.Frame.Origin)) is not { } projected) // the API's null: no projection
-            return InstrumentsError.Validation("pipe.changed", "The pipe changed since it was picked. Pick it again.");
+            return InstrumentsError.Validation("pipe.changed", "The pipe changed since it was picked (moved, turned, resized or shortened). Pick it again.");
         Result<PipeSpan, InstrumentsError> span =
             PipeFrame.Create(RevitModel.ToVec(projected.XYZPoint), RevitModel.ToDirection(line.Direction), straight.Value.OuterRadiusMm)
                 .Bind(now => PipeFit.Unchanged(on.Pipe.Frame, now).Map(() => 0))

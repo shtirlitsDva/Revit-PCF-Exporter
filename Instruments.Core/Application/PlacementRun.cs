@@ -152,7 +152,7 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
     /// shown with, so <see cref="PosePreview"/> judges it at the live pose. Only Revit refusing it is kept; then flipping
     /// to it shows no preview and says why, and placing there is refused (<see cref="PosePreview.Placeable"/>). Revit not
     /// running that capture at all (busy) fails the pick instead. After a Stop the other lean is not captured: the caller
-    /// ends the pick without using this preview.
+    /// ends the pick, so this gives <see cref="PlacementErrors.Stopped"/> rather than a preview missing that lean.
     /// </summary>
     private async Task<Result<PosePreview, InstrumentsError>> CaptureLeansAsync(PlacementPlan plan, PickedPipe pipe, JigPose start, RunState run)
     {
@@ -166,8 +166,10 @@ public sealed class PlacementRun(IPlacementSteps steps, CommitBy commitBy) : IPl
         if (first.IsFailure)
             return first.Error;
         var byLean = new Dictionary<AlongPipe, UnitResult<InstrumentsError>> { [start.Lean] = first };
-        if (PlacementPlans.Instruments(plan).Any(i => !i.Inclination.IsNormal) && !run.Stopped)
+        if (PlacementPlans.Instruments(plan).Any(i => !i.Inclination.IsNormal))
         {
+            if (run.Stopped)
+                return InstrumentsError.Validation(PlacementErrors.Stopped, "The run was stopped.");
             AlongPipe other = start.Lean.Flipped();
             UnitResult<InstrumentsError> second = await steps.CaptureAsync(other, LaidOut(other));
             if (second.IsFailure && DispatcherErrors.Contains(second.Error))

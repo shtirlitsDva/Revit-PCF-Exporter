@@ -49,7 +49,9 @@ internal static class PipePicker
         Result<(PipeFrame Frame, PipeSpan Span), InstrumentsError> picked = RevitModel.StraightPipe(pipe)
             .Bind(straight =>
             {
-                XYZ onAxis = straight.Line.Project(point).XYZPoint;
+                if (straight.Line.Project(point) is not { XYZPoint: { } onAxis }) // the API's null: no projection
+                    return CSharpFunctionalExtensions.Result.Failure<(PipeFrame, PipeSpan), InstrumentsError>(
+                        InstrumentsError.Validation("pick.offpipe", "That point does not lie on the pipe's centre line. Pick the pipe again."));
                 return PipeFrame.Create(
                         RevitModel.ToVec(onAxis),
                         RevitModel.ToDirection(straight.Line.Direction), // the draw direction is downstream (glossary)
