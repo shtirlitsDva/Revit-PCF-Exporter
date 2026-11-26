@@ -68,25 +68,26 @@ they differ.
   - NewTakeoffFitting places a takeoff past the pipe end instead of refusing (PT at 2640 mm and TI at 2790 mm on a
     2590 mm pipe, both "connected"), so the row retry never triggered. Fixed by the fit check (jig preview capture).
   - The owner: "the addin works fine". Published to `X:\AutoCAD DRI - Revit\Addins\2025` on 2026-11-26 (see switch-over).
-- Live Revit → requested from the owner (Revit 2025 + Rvt.Mcp + model with pipes, NN pipe types, instrument families).
-  (The cursor-jig items below — PickPoint, timer ticks, GetCursorPos/DPI, the 4 px dead zone, redraws outside API
-  context — lapsed with D5.) Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
-  RemoveServer outside API context, rotation direction on screen, the 45° landing, DPI, plan views, PressEscape, focus,
-  the starter profiles' part Rolls (all 0 today; the design page shows the TT 45° Sitrans_TS500 at `rollDeg: 90` —
-  measure, don't guess), the two-lean preview capture and the row-direction retry, each part's level (a tall chain
-  that rises past a level), and that a placement or a pipe edit does not make the panel re-count connectors (only
-  family/pipe type changes do). From the 2026-11-26 review: PressEscape (posted to the main window) cancels PickObject
-  and PickPoint, and the panel's buttons respond during a pick; PickPoint inside the open TransactionGroup; disposing
-  DirectContext3D buffers outside API context (dial clicks, cursor ticks, Hide at session end); ExternalEvent.Dispose
-  at session end; whether a turn around the pipe is a rigid move for an asymmetric olet; whether Revit raises
-  DocumentChanged for rollbacks (ignored either way) and reports family types as modified on a Family rename; whether
-  NewTakeoffFitting refuses an axis that crosses the centre line past the pipe end (answered: it does not, so the fit
-  check refuses it; still to see: whether Revit builds a 45° chain correctly when only its crossing is past the end,
-  which would allow relaxing that rule); whether `GetServer(Id)` returns the
-  registered server object itself (else Unregister leaves an inert server registered); whether GetCursorPos and
-  UIView.GetWindowRectangle share one pixel space under DPI scaling (the 4 px dead zone and the cursor mapping);
-  whether the takeoff pipe's diameter parameter takes the size (`takeoff.size` is new: the old command ignored the
-  result of `Set`; suspect it first if the first live placement fails with that code).
+- Live checks still open (2026-11-27, after D5; Revit 2025 + a model with pipes, NN pipe types, instrument families).
+  The items above are answered; the cursor-jig items lapsed with D5.
+  - The N6 build (commits 32c4f79 onward) end to end: pick, preview, dial and arrows, Flip, Place here, the next pick.
+    First: an untouched pipe never fails with "The pipe changed since it was picked" (`PipeFit.Unchanged` gates every
+    build).
+  - The fit check: a row picked near a pipe end runs the other way; a flip toward an end hides the preview and says
+    why; Place here there builds nothing.
+  - Esc during the pipe pick, and the panel's Stop during it (PressEscape posted to Revit's main window cancels
+    PickObject); the panel's buttons respond while Revit waits in the pick.
+  - Plan and elevation views: pick, preview, and the dial sets any angle (decision 11).
+  - The remembered angle and lean between picks, including a pipe drawn the other way (decision 7); the turn direction
+    on screen matches the dial (clockwise looking downstream).
+  - Session end outside API context: the preview's Hide (DirectContext3D buffers disposed) and ExternalEvent.Dispose.
+  - Whether a turn around the pipe is a rigid move for an asymmetric olet.
+  - A placement or a pipe edit does not make the panel re-count connectors (only family/pipe type changes do); a
+    Family rename reports its types as modified.
+  - Each part's level for a tall chain that rises past a level.
+  - Whether Revit builds a 45° chain correctly when only its centre-line crossing is past the pipe end (would allow
+    relaxing that part of the fit check).
+  - The old-command comparison (Revit 2022/2024 keep it, D1).
 </v2-open-questions>
 
 <implementation-choices>
@@ -206,6 +207,7 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
     MUST handle angled parts (e.g. the air vent: outlet connector at 90° to its inlet) — mating uses connector
     coordinate systems, never the line between a part's two connectors.
 11. **Jig in plan/elevation:** when the pipe lies flat on screen, the cursor picks the visible side; the panel dial sets any angle.
+    (N3/D5: there is no cursor jig; the dial and arrows set any angle in every view.)
 12. **After a placement:** keep placing; the next pick starts at once; Esc stops.
 13. **C# 15 native unions**, SDK pinned in `global.json` (.NET 11 SDK). Two-type polyfill (`IUnion`, `UnionAttribute`) for net8.
 </owner-decisions>
@@ -311,7 +313,7 @@ bad numbers…), never throws.
 - Core (pure C#, no Revit reference, unit-tested): profile model (C# 15 unions), validation → Result, angle/snap/
   remembered-direction/row/hedgehog geometry, pipe fit, JSON mapping (System.Text.Json + DTO layer), and the placement
   loop (`PlacementRun` behind the `IPlacementSteps` port, owner answer N6).
-- Revit edges (API thread): family catalog, pipe & point picker, chain builder (takeoff + mate), jig preview
+- Revit edges (API thread): family catalog, pipe picker, chain builder (takeoff + mate), jig preview
   (DirectContext3D), the placement steps (`RevitPlacementSteps`: one dispatcher job per step).
 - The windows NEVER call the Revit API directly: one `IRevitDispatcher` queues work on an ExternalEvent and returns a Task.
   No exception (owner answer N3, 2026-11-26): the preview's moves and redraws go through the dispatcher too. The live

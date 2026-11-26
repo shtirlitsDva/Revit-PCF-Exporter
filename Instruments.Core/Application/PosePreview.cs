@@ -21,6 +21,8 @@ public sealed record HidePreview
 /// </summary>
 public sealed class PosePreview
 {
+    private readonly PlacementPlan plan;
+    private readonly PickedPipe pipe;
     private readonly IReadOnlyDictionary<AlongPipe, UnitResult<InstrumentsError>> byLean;
     private bool warned;
 
@@ -30,17 +32,13 @@ public sealed class PosePreview
     {
         if (byLean.Count == 0)
             throw new ArgumentException("A preview needs at least the start lean's capture.", nameof(byLean));
-        Plan = plan;
-        Pipe = pipe;
+        this.plan = plan;
+        this.pipe = pipe;
         this.byLean = byLean;
     }
 
-    public PlacementPlan Plan { get; }
-
-    public PickedPipe Pipe { get; }
-
     /// <summary>The members at a pose, laid out on the picked pipe.</summary>
-    public IReadOnlyList<MemberPlacement> MembersAt(JigPose pose) => Layouts.Lay(Plan, Pipe.Frame, pose);
+    public IReadOnlyList<MemberPlacement> MembersAt(JigPose pose) => Layouts.Lay(plan, pipe.Frame, pose);
 
     /// <summary>A turn around the pipe: the same capture at the new frames (a turn never moves a takeoff along the pipe).</summary>
     public IReadOnlyList<MemberFrame> ForAngle(JigPose pose) => FramesOf(MembersAt(pose));
@@ -72,7 +70,7 @@ public sealed class PosePreview
 
     private UnitResult<InstrumentsError> Placeable(JigPose pose, IReadOnlyList<MemberPlacement> members)
     {
-        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Pipe.Frame, Pipe.Span);
+        UnitResult<InstrumentsError> fit = PipeFit.Check(members, pipe.Frame, pipe.Span);
         return fit.IsFailure
             ? fit
             : byLean[CaptureOf(pose)].MapError(error => error with { Message = $"Leaning that way does not fit here: {error.Message}" });
@@ -82,5 +80,5 @@ public sealed class PosePreview
     private AlongPipe CaptureOf(JigPose pose) => byLean.ContainsKey(pose.Lean) ? pose.Lean : byLean.Keys.Single();
 
     private IReadOnlyList<MemberFrame> FramesOf(IReadOnlyList<MemberPlacement> members) =>
-        [.. members.Select(m => MemberFrame.Of(m, Pipe.Frame))];
+        [.. members.Select(m => MemberFrame.Of(m, pipe.Frame))];
 }

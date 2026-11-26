@@ -2,7 +2,6 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using CSharpFunctionalExtensions;
 using Norsyn.Instruments.Domain;
-using Norsyn.Instruments.Geometry;
 
 namespace Norsyn.Instruments.Revit;
 

@@ -8,7 +8,6 @@ using CSharpFunctionalExtensions;
 using Norsyn.Instruments.Application;
 using Norsyn.Instruments.Domain;
 using Norsyn.Instruments.Geometry;
-using Norsyn.Instruments.Presentation;
 using Norsyn.Instruments.Revit.Preview;
 
 namespace Norsyn.Instruments.Revit;
