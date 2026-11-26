@@ -148,11 +148,11 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         Result<Pipe, InstrumentsError> host = RevitModel.HostPipe(pipe.Document, pipe.HostId);
         if (host.IsFailure)
             return host.Error;
-        Result<PreviewSet, InstrumentsError> set = CaptureLeans(pipe.Document, host.Value, plan, pipe.Frame, start);
+        Result<PreviewSet, InstrumentsError> set = CaptureLeans(pipe, host.Value, plan, start);
         if (set.IsFailure && plan is RowPlan)
         {
             JigPose otherWay = start with { RowDirection = start.RowDirection.Flipped() };
-            Result<PreviewSet, InstrumentsError> retry = CaptureLeans(pipe.Document, host.Value, plan, pipe.Frame, otherWay);
+            Result<PreviewSet, InstrumentsError> retry = CaptureLeans(pipe, host.Value, plan, otherWay);
             if (retry.IsSuccess)
             {
                 jig.UseRowDirection(otherWay.RowDirection);
@@ -162,19 +162,27 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         }
         return set.Tap(captured =>
         {
-            ShowLean(pipe, captured, FramesAt(plan, pipe.Frame, jig.Pose), jig);
+            ShowPose(plan, pipe, captured, jig);
             app.ActiveUIDocument?.RefreshActiveView();
         });
     }
 
     /// <summary>
     /// The start lean must fit; the other lean is captured too when a member is inclined, but may not fit (near a pipe
-    /// end, say): then flipping to it shows no preview and says why, and placing there gets Revit's own answer.
+    /// end, say): then flipping to it shows no preview and says why, and placing there is refused. Each lean is first
+    /// checked to land on the pipe (<see cref="PipeFit"/>: Revit does not refuse a takeoff past the pipe end), so a row
+    /// that runs off the pipe fails here and is retried the other way.
     /// </summary>
-    private static Result<PreviewSet, InstrumentsError> CaptureLeans(Document doc, Pipe host, PlacementPlan plan, PipeFrame pipe, JigPose start)
+    private static Result<PreviewSet, InstrumentsError> CaptureLeans(PickedPipe pipe, Pipe host, PlacementPlan plan, JigPose start)
     {
-        Result<IReadOnlyList<MemberMesh>, InstrumentsError> Capture(AlongPipe lean) =>
-            PreviewCapture.Capture(doc, host, pipe, Layouts.Lay(plan, pipe, start with { Lean = lean }));
+        Result<IReadOnlyList<MemberMesh>, InstrumentsError> Capture(AlongPipe lean)
+        {
+            IReadOnlyList<MemberPlacement> members = Layouts.Lay(plan, pipe.Frame, start with { Lean = lean });
+            UnitResult<InstrumentsError> fit = PipeFit.Check(members, pipe.Frame, pipe.Span);
+            if (fit.IsFailure)
+                return fit.Error;
+            return PreviewCapture.Capture(pipe.Document, host, pipe.Frame, members);
+        }
 
         Result<IReadOnlyList<MemberMesh>, InstrumentsError> first = Capture(start.Lean);
         if (first.IsFailure)
@@ -185,22 +193,32 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         return new PreviewSet(byLean);
     }
 
-    /// <summary>Shows the capture of the jig's lean, or no preview and the reason when that lean does not fit here.</summary>
-    private void ShowLean(PickedPipe pipe, PreviewSet captured, IReadOnlyList<MemberFrame> frames, IJigChannel jig) =>
-        captured.For(jig.Pose.Lean).Match(
-            meshes =>
+    /// <summary>
+    /// Shows the capture of the jig's lean at the jig's pose, or no preview and the reason when that pose does not fit
+    /// here: a takeoff past the pipe end (a row or lean flip toward an end) or a lean Revit refused.
+    /// </summary>
+    private void ShowPose(PlacementPlan plan, PickedPipe pipe, PreviewSet captured, IJigChannel jig)
+    {
+        IReadOnlyList<MemberPlacement> members = Layouts.Lay(plan, pipe.Frame, jig.Pose);
+        UnitResult<InstrumentsError> fit = PipeFit.Check(members, pipe.Frame, pipe.Span);
+        Result<IReadOnlyList<MemberMesh>, InstrumentsError> meshes = fit.IsFailure
+            ? fit.Error
+            : captured.For(jig.Pose.Lean).MapError(error => error with { Message = $"Leaning that way does not fit here: {error.Message}" });
+        meshes.Match(
+            shown =>
             {
-                preview.Show(pipe.Document, meshes, frames);
-                if (!captured.LeanWarned) return;
-                captured.LeanWarned = false; // flipped back: the warning no longer applies
-                jig.Report(StatusLine.Info("This lean fits. Place it, or turn it first."));
+                preview.Show(pipe.Document, shown, [.. members.Select(m => MemberFrame.Of(m, pipe.Frame))]);
+                if (!captured.Warned) return;
+                captured.Warned = false; // flipped back: the warning no longer applies
+                jig.Report(StatusLine.Info("This fits. Place it, or turn it first."));
             },
             error =>
             {
                 preview.Hide();
-                captured.LeanWarned = true;
-                jig.Report(StatusLine.Warn($"Leaning that way does not fit here: {error.Message} Flip back to place."));
+                captured.Warned = true;
+                jig.Report(StatusLine.Warn($"{error.Message} Flip back to place."));
             });
+    }
 
     /// <summary>Steps 3–4, live jig: the cursor turns the preview while Revit waits for the placing click.</summary>
     private Result<Maybe<JigPose>, InstrumentsError> WaitForViewClick(UIApplication app, PlacementPlan plan, PickedPipe pipe, PreviewSet captured, IJigChannel jig)
@@ -275,14 +293,13 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
     /// <summary>A turn or a row flip moves the capture; a lean flip switches to the capture of that lean.</summary>
     private void Follow(PlacementPlan plan, PickedPipe pipe, PreviewSet captured, IJigChannel jig, PoseChange change)
     {
-        IReadOnlyList<MemberFrame> frames = FramesAt(plan, pipe.Frame, jig.Pose);
         switch (change)
         {
-            case PoseChange.Angle:
-                preview.Move(frames);
+            case PoseChange.Angle: // the angle never moves a takeoff along the pipe, so the fit is unchanged
+                preview.Move(FramesAt(plan, pipe.Frame, jig.Pose));
                 break;
             case PoseChange.Shape:
-                ShowLean(pipe, captured, frames, jig);
+                ShowPose(plan, pipe, captured, jig);
                 break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(change), change, null);
@@ -298,6 +315,9 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
             return host.Error;
         Document doc = pipe.Document;
         IReadOnlyList<MemberPlacement> members = Layouts.Lay(request.Plan, pipe.Frame, pose);
+        UnitResult<InstrumentsError> fit = PipeFit.Check(members, pipe.Frame, pipe.Span); // Revit would build it in the air
+        if (fit.IsFailure)
+            return fit.Error;
 
         using var group = new TransactionGroup(doc, request.UndoName);
         UnitResult<InstrumentsError> groupStarted = RevitModel.Start(group, request.UndoName);
@@ -347,8 +367,8 @@ internal sealed class RevitPlacementService(IRevitDispatcher dispatcher, Preview
         public Result<IReadOnlyList<MemberMesh>, InstrumentsError> For(AlongPipe lean) =>
             ByLean.TryFind(lean).Match(captured => captured, () => ByLean.Values.Single());
 
-        /// <summary>The jig says a lean does not fit; cleared when the user flips back.</summary>
-        public bool LeanWarned { get; set; }
+        /// <summary>The jig says the pose does not fit; cleared when the user flips back.</summary>
+        public bool Warned { get; set; }
     }
 
     /// <summary>

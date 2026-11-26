@@ -172,4 +172,8 @@ internal static class RevitModel
         double outerDiameterFeet = pipe.get_Parameter(BuiltInParameter.RBS_PIPE_OUTER_DIAMETER)?.AsDouble() ?? pipe.Diameter;
         return (line, Units.FeetToMm(outerDiameterFeet) / 2);
     }
+
+    /// <summary>How far the pipe reaches from a point on its centre line: end 0 is upstream, end 1 downstream (draw direction).</summary>
+    public static PipeSpan SpanOf(Line line, XYZ onAxis) =>
+        new(Units.FeetToMm(onAxis.DistanceTo(line.GetEndPoint(0))), Units.FeetToMm(onAxis.DistanceTo(line.GetEndPoint(1))));
 }

@@ -72,7 +72,11 @@ namespace ModelessForms
                 {3, PipeCreator.CreatePipeFromConnector },
                 {4, FlangeCreator.CreateFlangeForElements },
                 {5, TotalLineLength.TotalLineLengths },
+#if REVIT2025
+                {6, MEPUtils.CreateInstrumentation.BranchStub.Start }, // instruments: the Instruments add-in
+#else
                 {6, MEPUtils.CreateInstrumentation.StartCreatingInstrumentation.StartCreating },
+#endif
                 {7, MEPUtils.SupportTools.SupportToolsMain.CallForm },
                 {8, MEPUtils.MoveToDistance.MoveToDistance.Move },
                 {9, new MEPUtils.CountWelds.CountWelds().CountWeldsMethod },
@@ -88,7 +92,11 @@ namespace ModelessForms
                 {3, "Create pipe from connector" },
                 {4, "Create flanges" },
                 {5, "Total length of lines" },
+#if REVIT2025
+                {6, "Branch stub" },
+#else
                 {6, "Create Instrument!" },
+#endif
                 {7, "Support Tools" },
                 {8, "Move e to distance" },
                 {9, "(ctrl) Count welds" },

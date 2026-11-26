@@ -48,6 +48,9 @@ they differ.
   - `GetServer(Id)` returns the registered server object itself, so Unregister by identity works.
   - The owner's run: the preview draws and turns in Place-here mode. A preview that reaches past an active section box
     is cut at the box, exactly like model elements (Revit clips DirectContext3D at the section box).
+  - NewTakeoffFitting places a takeoff past the pipe end instead of refusing (PT at 2640 mm and TI at 2790 mm on a
+    2590 mm pipe, both "connected"), so the row retry never triggered. Fixed by the fit check (jig preview capture).
+  - The owner: "the addin works fine". Published to `X:\AutoCAD DRI - Revit\Addins\2025` on 2026-11-26 (see switch-over).
 - Live Revit → requested from the owner (Revit 2025 + Rvt.Mcp + model with pipes, NN pipe types, instrument families).
   Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
   RemoveServer outside API context, rotation direction on screen, the 45° landing, DPI, plan views, PressEscape, focus,
@@ -113,8 +116,14 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
   flip are rigid motions of that capture. A lean flip is NOT (each part's Roll-0 reference follows the pipe axis, so parts
   after an angled part and the olet saddle change), so a plan with an inclined member is captured for both leans and the
   flip switches between them. The start lean must fit; the other lean may not (near a pipe end): flipping to it then
-  shows no preview and says why, and placing there gets Revit's own answer. A row whose capture fails at the start
+  shows no preview and says why, and placing there is refused. A row whose capture fails at the start
   direction (a member past the pipe end) is tried once in the other direction before the pick is reported as failed.
+  Fit check (live finding, 2026-11-26): Revit's NewTakeoffFitting does NOT refuse a takeoff past the pipe end; it builds
+  it in the air and reports it connected. So the add-in checks the fit itself (`PipeFit.Check`, Core): every takeoff
+  (its centre plus half its size) and every centre-line crossing of an inclined chain lies within the picked pipe (0.5 mm
+  slack). It runs before each lean's capture (so the row retry triggers), on every row or lean flip (no preview and
+  "PT would reach 58 mm past the downstream end of this pipe. Flip back to place."), and in Build (refused, nothing built).
+  A turn around the pipe never moves a takeoff along it, so it needs no check.
 - **Placement run state:** the panel counts as placing from the Place click until the run ends (also while Revit waits
   for the first pipe pick): Place and the list are disabled, the panel refuses to close, Stop works at every pick. The
   jig's status line (with its kind: info / warning) is the panel's one status line while the jig shows; what the panel
@@ -314,4 +323,15 @@ New: `Instruments-SHARED` + `Instruments-2025` (+ `Instruments.Core`, `Instrumen
 Norsyn tab, group "Instrumentation"; new control styles in `Theme.xaml`; `docs/agents/RULES.md`.
 Seed profiles: "Norsyn standard" (from CreateInstrumentation.cs) and "NN 2022" (from the NN file; each instrument's
 takeoff pipe type baked in).
+Done 2026-11-26, after the owner's live run ("the addin works fine"):
+- Removed for Revit 2025 only (`#if !REVIT2025`): the two old command files, the two old commands, and MEPUtils menu
+  entries 6/7 and the ModelessForms entry 6. In those menu slots Revit 2025 shows "Branch stub" / "Branch stub NN" instead,
+  so the old Pipe operation stays reachable from the MEP menu. Revit 2022/2024 keep the old command, because Instruments
+  exists only for 2025. Delete the files outright once Instruments covers the older years.
+- Production loads add-ins through `X:\AutoCAD DRI - Revit\Addins\NsRevitAddins-2025.addin` → MyRibbonPanel (panel
+  "MyRevitAddins"), not NorsynApps. MyRibbonPanel-2025 references Instruments-2025 (copied next to MyRibbonPanel.dll) and
+  shows an "Instruments" button that runs `Norsyn.Instruments.App.InstrumentsCommand` from it.
+- Published: `2025\RibbonPanel` (MyRibbonPanel, MEPUtils, PDFExporter, Instruments + its DLLs) and `2025\MEPUtils`;
+  the previous folders are backed up in `H:\Temp\NsRevitAddins-backup-2026-11-26`. ModelessForms-2025 is NOT rebuilt (it
+  lacks the IssuesManager packages locally), so its deployed "Create Instrument!" entry stays until it is.
 </switch-over>

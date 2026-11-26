@@ -9,10 +9,10 @@ using Norsyn.Instruments.Geometry;
 namespace Norsyn.Instruments.Revit;
 
 /// <summary>
-/// A picked pipe: its model, the host pipe, the frame at the picked cross-section, whether the cursor jig works in the
-/// view, and whether the view shows the pipe flat (decision 11).
+/// A picked pipe: its model, the host pipe, the frame at the picked cross-section, how far the pipe reaches from there
+/// (<see cref="PipeFit"/>), whether the cursor jig works in the view, and whether the view shows the pipe flat (decision 11).
 /// </summary>
-internal sealed record PickedPipe(Document Document, ElementId HostId, PipeFrame Frame, bool CursorWorks, bool FlatOnScreen);
+internal sealed record PickedPipe(Document Document, ElementId HostId, PipeFrame Frame, PipeSpan Span, bool CursorWorks, bool FlatOnScreen);
 
 /// <summary>
 /// What a pipe pick gave: a usable pipe, Esc (or the panel's Stop), or a pick on something that can't host an instrument
@@ -55,15 +55,20 @@ internal static class PipePicker
         Document doc = uidoc.Document;
         if (doc.GetElement(reference) is not Pipe pipe || reference.GlobalPoint is not { } point)
             return (PipePick)new UnusablePick(InstrumentsError.Validation("pick.notpipe", "That is not a pipe."));
-        Result<PipeFrame, InstrumentsError> frame = RevitModel.StraightPipe(pipe)
-            .Bind(straight => PipeFrame.Create(
-                RevitModel.ToVec(straight.Line.Project(point).XYZPoint),
-                RevitModel.ToDirection(straight.Line.Direction), // the draw direction is downstream (glossary)
-                straight.OuterRadiusMm));
-        return frame.IsSuccess
-            ? (PipePick)new PickedPipe(doc, pipe.Id, frame.Value, JigViews.CursorWorks(view.Value),
-                CursorAngle.IsFlatOnScreen(frame.Value, JigViews.BasisOf(view.Value)))
-            : (PipePick)new UnusablePick(frame.Error);
+        Result<(PipeFrame Frame, PipeSpan Span), InstrumentsError> picked = RevitModel.StraightPipe(pipe)
+            .Bind(straight =>
+            {
+                XYZ onAxis = straight.Line.Project(point).XYZPoint;
+                return PipeFrame.Create(
+                        RevitModel.ToVec(onAxis),
+                        RevitModel.ToDirection(straight.Line.Direction), // the draw direction is downstream (glossary)
+                        straight.OuterRadiusMm)
+                    .Map(frame => (Frame: frame, Span: RevitModel.SpanOf(straight.Line, onAxis)));
+            });
+        return picked.IsSuccess
+            ? (PipePick)new PickedPipe(doc, pipe.Id, picked.Value.Frame, picked.Value.Span, JigViews.CursorWorks(view.Value),
+                CursorAngle.IsFlatOnScreen(picked.Value.Frame, JigViews.BasisOf(view.Value)))
+            : (PipePick)new UnusablePick(picked.Error);
     }
 
     private sealed class PipesOnly : ISelectionFilter

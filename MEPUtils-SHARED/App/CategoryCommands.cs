@@ -100,6 +100,9 @@ namespace MEPUtils.App
     }
 
     // ----------------------------------------------------------- Instrumentation
+#if !REVIT2025
+    // Revit 2025 places instruments with the Instruments add-in (docs/instruments/SPEC.md, switch-over); the older years
+    // keep the old commands until Instruments is built for them.
     [Transaction(TransactionMode.Manual)]
     [DevReloadButton(Text = "Create instrument", Tooltip = "Place instrumentation families along pipes.",
         Group = "Instrumentation", Panel = "MEP", Order = 120,
@@ -121,6 +124,7 @@ namespace MEPUtils.App
             => WrapperResult.Run(ref message,
                 () => MEPUtils.CreateInstrumentation.StartCreatingInstrumentationNN.StartCreating(cData.Application));
     }
+#endif
 
     // Owner decision 9: the old "Pipe" operation of the two commands above, as its own command (behaviour unchanged).
     [Transaction(TransactionMode.Manual)]

@@ -133,6 +133,18 @@ More than two elements selected + CTRL
             data.Image = NewBitmapImage(exe, "MyRibbonPanel.Resources.Img3DRotate16.png");
             data.LargeImage = NewBitmapImage(exe, "MyRibbonPanel.Resources.Img3DRotate32.png");
             PushButton Element3DRotation = rvtRibbonPanel.AddItem(data) as PushButton;
+
+#if REVIT2025
+            //Instruments (Revit 2025 only): the add-in's own command in Instruments.dll, which the project reference
+            //copies next to this assembly. Replaces MEP > "Create Instrument!" (docs/instruments/SPEC.md, switch-over).
+            data = new PushButtonData("Instruments", "Instruments",
+                Path.Combine(Path.GetDirectoryName(ExecutingAssemblyPath), "Instruments.dll"),
+                "Norsyn.Instruments.App.InstrumentsCommand");
+            data.ToolTip = "Place instrument chains from profiles.";
+            data.Image = NewBitmapImage(exe, "MyRibbonPanel.Resources.ImgInstruments16.png");
+            data.LargeImage = NewBitmapImage(exe, "MyRibbonPanel.Resources.ImgInstruments32.png");
+            rvtRibbonPanel.AddItem(data);
+#endif
         }
     }
 
