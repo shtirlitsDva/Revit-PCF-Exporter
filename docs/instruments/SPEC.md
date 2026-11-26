@@ -323,7 +323,9 @@ New: `Instruments-SHARED` + `Instruments-2025` (+ `Instruments.Core`, `Instrumen
 Norsyn tab, group "Instrumentation"; new control styles in `Theme.xaml`; `docs/agents/RULES.md`.
 Seed profiles: "Norsyn standard" (from CreateInstrumentation.cs) and "NN 2022" (from the NN file; each instrument's
 takeoff pipe type baked in).
-Done 2026-11-26, after the owner's live run ("the addin works fine"):
+Done 2026-11-26, after the owner's live run ("the addin works fine") and request to publish. Three points DEVIATE from the
+text above and await the owner's answer (decisions page D1–D3): the `#if` instead of deleting, Branch stub in the menu
+slots instead of removing them, and the MyRibbonPanel button instead of the Norsyn tab.
 - Removed for Revit 2025 only (`#if !REVIT2025`): the two old command files, the two old commands, and MEPUtils menu
   entries 6/7 and the ModelessForms entry 6. In those menu slots Revit 2025 shows "Branch stub" / "Branch stub NN" instead,
   so the old Pipe operation stays reachable from the MEP menu. Revit 2022/2024 keep the old command, because Instruments
@@ -332,6 +334,6 @@ Done 2026-11-26, after the owner's live run ("the addin works fine"):
   "MyRevitAddins"), not NorsynApps. MyRibbonPanel-2025 references Instruments-2025 (copied next to MyRibbonPanel.dll) and
   shows an "Instruments" button that runs `Norsyn.Instruments.App.InstrumentsCommand` from it.
 - Published: `2025\RibbonPanel` (MyRibbonPanel, MEPUtils, PDFExporter, Instruments + its DLLs) and `2025\MEPUtils`;
-  the previous folders are backed up in `H:\Temp\NsRevitAddins-backup-2026-11-26`. ModelessForms-2025 is NOT rebuilt (it
+  the previous folders are backed up in `H:\Backups\NsRevitAddins-2026-11-26`. ModelessForms-2025 is NOT rebuilt (it
   lacks the IssuesManager packages locally), so its deployed "Create Instrument!" entry stays until it is.
 </switch-over>
