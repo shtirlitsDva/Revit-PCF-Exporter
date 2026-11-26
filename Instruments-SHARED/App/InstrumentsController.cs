@@ -85,7 +85,8 @@ internal static class InstrumentsController
                 model = new RevitModelSource(dispatcher, app, text => report(text));
                 undo.Push(model.Dispose);
                 library = new ProfileLibrary(new FileProfileStore(ProfilesFolder));
-                var placement = new RevitPlacementService(dispatcher, preview, DefaultCommit, app.MainWindowHandle);
+                // The loop is Core's (owner answer N6); the Revit edge supplies its steps, each one dispatcher job.
+                var placement = new PlacementRun(new RevitPlacementSteps(dispatcher, preview, app.MainWindowHandle), DefaultCommit);
                 panel = new PlacePanelViewModel(library, model, placement, new FileSettingsStore(FileSettingsStore.DefaultPath), OpenEditor);
                 report = panel.ReportProblem;
                 panelWindow = new PlacePanelWindow(panel, CloseEditor);

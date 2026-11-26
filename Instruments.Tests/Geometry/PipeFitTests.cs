@@ -22,7 +22,7 @@ public sealed class PipeFitTests
     {
         // Live, 2026-11-26: picked 100 mm before the end, Revit put PT 50 mm and TI 200 mm past it instead of refusing.
         IReadOnlyList<MemberPlacement> members = Layouts.Lay(TtPtTi(), Horizontal, JigPose.Default);
-        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Horizontal, new PipeSpan(2490, 100));
+        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Horizontal, Span(2490, 100));
         Assert.True(fit.IsFailure);
         Assert.Equal("fit.pipeend", fit.Error.Code);
         Assert.Equal("PT would reach 58 mm past the downstream end of this pipe.", fit.Error.Message);
@@ -33,15 +33,15 @@ public sealed class PipeFitTests
     {
         IReadOnlyList<MemberPlacement> members =
             Layouts.Lay(TtPtTi(), Horizontal, JigPose.Default with { RowDirection = AlongPipe.Upstream });
-        Assert.True(PipeFit.Check(members, Horizontal, new PipeSpan(2490, 100)).IsSuccess);
+        Assert.True(PipeFit.Check(members, Horizontal, Span(2490, 100)).IsSuccess);
     }
 
     [Fact]
     public void A_takeoff_needs_half_its_size_of_pipe_beyond_its_centre()
     {
         IReadOnlyList<MemberPlacement> members = Layouts.Lay(PlacementPlans.For(Instrument("pt")), Horizontal, JigPose.Default);
-        Assert.True(PipeFit.Check(members, Horizontal, new PipeSpan(1000, 5)).IsFailure); // DN15: 7.5 mm each side
-        Assert.True(PipeFit.Check(members, Horizontal, new PipeSpan(1000, 7.5)).IsSuccess);
+        Assert.True(PipeFit.Check(members, Horizontal, Span(1000, 5)).IsFailure); // DN15: 7.5 mm each side
+        Assert.True(PipeFit.Check(members, Horizontal, Span(1000, 7.5)).IsSuccess);
     }
 
     [Fact]
@@ -50,9 +50,28 @@ public sealed class PipeFitTests
         // TT 45° leaning downstream: the axis crosses the centre line R · cot 45° = R before the takeoff.
         IReadOnlyList<MemberPlacement> members =
             Layouts.Lay(PlacementPlans.For(Instrument("tt45", 45)), Horizontal, JigPose.Default);
-        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Horizontal, new PipeSpan(R - 10, 1000));
+        UnitResult<InstrumentsError> fit = PipeFit.Check(members, Horizontal, Span(R - 10, 1000));
         Assert.True(fit.IsFailure);
         Assert.Contains("10 mm past the upstream end", fit.Error.Message);
-        Assert.True(PipeFit.Check(members, Horizontal, new PipeSpan(R, 1000)).IsSuccess);
+        Assert.True(PipeFit.Check(members, Horizontal, Span(R, 1000)).IsSuccess);
+    }
+
+    [Fact]
+    public void An_inclined_takeoff_covers_half_its_size_over_sin_alpha_along_the_pipe()
+    {
+        // DN15 at 45°: 7.5 / sin 45° ≈ 10.6 mm each side of the takeoff's centre, not 7.5 mm.
+        IReadOnlyList<MemberPlacement> members =
+            Layouts.Lay(PlacementPlans.For(Instrument("tt45", 45)), Horizontal, JigPose.Default);
+        Assert.True(PipeFit.Check(members, Horizontal, Span(1000, 10)).IsFailure);
+        Assert.True(PipeFit.Check(members, Horizontal, Span(1000, 10.7)).IsSuccess);
+    }
+
+    [Theory]
+    [InlineData(-1, 10)]
+    [InlineData(10, double.NaN)]
+    [InlineData(double.PositiveInfinity, 10)]
+    public void A_span_must_be_a_finite_distance_of_zero_or_more_each_way(double upstreamMm, double downstreamMm)
+    {
+        Assert.Equal("pipe.span", Fails(PipeSpan.Create(upstreamMm, downstreamMm)).Code);
     }
 }

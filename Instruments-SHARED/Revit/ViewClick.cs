@@ -2,6 +2,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using CSharpFunctionalExtensions;
+using Norsyn.Instruments.Application;
 using Norsyn.Instruments.Domain;
 
 namespace Norsyn.Instruments.Revit;
@@ -14,10 +15,6 @@ namespace Norsyn.Instruments.Revit;
 internal static class ViewClick
 {
     public const string Prompt = "Instruments: click to place (Esc stops)";
-
-    /// <summary>Error codes of a refused click: every later pick would meet them too, so they end the run.</summary>
-    public const string ClickRefused = "pick.click";
-    public const string WorkPlaneRefused = "pick.workplane";
 
     /// <summary>The clicked point; None when the user presses Esc.</summary>
     public static Result<Maybe<XYZ>, InstrumentsError> Wait(UIDocument uidoc, View view, XYZ through)
@@ -41,11 +38,11 @@ internal static class ViewClick
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
-            return InstrumentsError.Revit(ClickRefused, $"Revit refused the placing click: {ex.Message}");
+            return InstrumentsError.Revit(PlacementErrors.ClickRefused, $"Revit refused the placing click: {ex.Message}");
         }
         catch (Autodesk.Revit.Exceptions.ArgumentException ex)
         {
-            return InstrumentsError.Revit(WorkPlaneRefused, $"Revit refused the work plane for the placing click: {ex.Message}");
+            return InstrumentsError.Revit(PlacementErrors.WorkPlaneRefused, $"Revit refused the work plane for the placing click: {ex.Message}");
         }
         finally
         {

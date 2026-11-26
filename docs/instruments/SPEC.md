@@ -32,7 +32,11 @@ they differ.
   Revit will not let us change (read-only) ends the run, like a failed pipe pick.
 - N5, the older projects' build failures (MEPUtils-2022/-2024 `#nullable` under C# 7.3, ModelessForms-2025 in a CLI
   build) → fix them on this branch.
-- N6, the placement loop → move it into Core behind a step port, after the live test.
+- N6, the placement loop → move it into Core behind a step port, after the live test. DONE 2026-11-26 after the owner's
+  run ("the addin works fine"): Core `PlacementRun` (the loop, run state, row retry, fit checks, flip warnings, N2
+  recovery) and `PosePreview` (what a pose shows) behind `IPlacementSteps` (pick, capture a lean, show, move, hide,
+  build, the dormant view click; each one dispatcher job), implemented by the edge's `RevitPlacementSteps`. Unit-tested
+  with a fake step port. Not yet published to X: (the published build predates it).
 - N7, the small items listed on the page → accepted as they are.
 - Live results, Revit 2025, 2026-11-26 (model Veddelev, profile "Norsyn standard", builds rolled back):
   - Chain building: all 7 instruments on a horizontal DN100, a vertical DN65 and a sloped DN200 pipe, at 0/90/180/270°
@@ -62,7 +66,9 @@ they differ.
   DirectContext3D buffers outside API context (dial clicks, cursor ticks, Hide at session end); ExternalEvent.Dispose
   at session end; whether a turn around the pipe is a rigid move for an asymmetric olet; whether Revit raises
   DocumentChanged for rollbacks (ignored either way) and reports family types as modified on a Family rename; whether
-  NewTakeoffFitting refuses an axis that crosses the centre line past the pipe end; whether `GetServer(Id)` returns the
+  NewTakeoffFitting refuses an axis that crosses the centre line past the pipe end (answered: it does not, so the fit
+  check refuses it; still to see: whether Revit builds a 45° chain correctly when only its crossing is past the end,
+  which would allow relaxing that rule); whether `GetServer(Id)` returns the
   registered server object itself (else Unregister leaves an inert server registered); whether GetCursorPos and
   UIView.GetWindowRectangle share one pixel space under DPI scaling (the 4 px dead zone and the cursor mapping);
   whether the takeoff pipe's diameter parameter takes the size (`takeoff.size` is new: the old command ignored the
@@ -120,10 +126,15 @@ Details the artifact left open, pinned while building the core (2026-11-26). The
   direction (a member past the pipe end) is tried once in the other direction before the pick is reported as failed.
   Fit check (live finding, 2026-11-26): Revit's NewTakeoffFitting does NOT refuse a takeoff past the pipe end; it builds
   it in the air and reports it connected. So the add-in checks the fit itself (`PipeFit.Check`, Core): every takeoff
-  (its centre plus half its size) and every centre-line crossing of an inclined chain lies within the picked pipe (0.5 mm
-  slack). It runs before each lean's capture (so the row retry triggers), on every row or lean flip (no preview and
-  "PT would reach 58 mm past the downstream end of this pipe. Flip back to place."), and in Build (refused, nothing built).
-  A turn around the pipe never moves a takeoff along it, so it needs no check.
+  (its centre plus half its size ÷ sin α, its footprint along the pipe) and every centre-line crossing of an inclined
+  chain lies within the picked pipe (0.5 mm slack). It runs before the start lean's capture (so the row retry triggers),
+  on every row or lean flip (no preview and "PT would reach 58 mm past the downstream end of this pipe. Flip back to
+  place."), and before placing (refused, nothing built). The other lean is captured WITHOUT the check, because whether
+  it fits depends on the row direction it is shown with; it is judged at the live pose (review, 2026-11-26: a failure
+  cached at the start direction was replayed after a row flip with a false reason). The build job checks once more
+  against the pipe as it is then, because Revit is idle while the panel waits and the pipe may have been moved or
+  shortened ("The pipe changed since it was picked (moved or shortened). Pick it again."). A turn around the pipe never
+  moves a takeoff along it, so it needs no check.
 - **Placement run state:** the panel counts as placing from the Place click until the run ends (also while Revit waits
   for the first pipe pick): Place and the list are disabled, the panel refuses to close, Stop works at every pick. The
   jig's status line (with its kind: info / warning) is the panel's one status line while the jig shows; what the panel
@@ -287,9 +298,10 @@ bad numbers…), never throws.
 <architecture>
 - Windows (WPF, UI thread): Place panel + Profile editor (compiled XAML) → view models (CommunityToolkit.Mvvm).
 - Core (pure C#, no Revit reference, unit-tested): profile model (C# 15 unions), validation → Result, angle/snap/
-  remembered-direction/row/hedgehog geometry, JSON mapping (System.Text.Json + DTO layer).
+  remembered-direction/row/hedgehog geometry, pipe fit, JSON mapping (System.Text.Json + DTO layer), and the placement
+  loop (`PlacementRun` behind the `IPlacementSteps` port, owner answer N6).
 - Revit edges (API thread): family catalog, pipe & point picker, chain builder (takeoff + mate), jig preview
-  (DirectContext3D).
+  (DirectContext3D), the placement steps (`RevitPlacementSteps`: one dispatcher job per step).
 - The windows NEVER call the Revit API directly: one `IRevitDispatcher` queues work on an ExternalEvent and returns a Task.
   No exception (owner answer N3, 2026-11-26): the preview's moves and redraws go through the dispatcher too, so the live
   cursor jig, which would need direct calls while Revit waits in PickPoint, is not used.
@@ -331,8 +343,11 @@ slots instead of removing them, and the MyRibbonPanel button instead of the Nors
   so the old Pipe operation stays reachable from the MEP menu. Revit 2022/2024 keep the old command, because Instruments
   exists only for 2025. Delete the files outright once Instruments covers the older years.
 - Production loads add-ins through `X:\AutoCAD DRI - Revit\Addins\NsRevitAddins-2025.addin` → MyRibbonPanel (panel
-  "MyRevitAddins"), not NorsynApps. MyRibbonPanel-2025 references Instruments-2025 (copied next to MyRibbonPanel.dll) and
-  shows an "Instruments" button that runs `Norsyn.Instruments.App.InstrumentsCommand` from it.
+  "MyRevitAddins"), not NorsynApps. RibbonPanel-2025 (assembly MyRibbonPanel) references Instruments-2025 (copied next to
+  MyRibbonPanel.dll) and shows an "Instruments" button that runs `Norsyn.Instruments.App.InstrumentsCommand` from it.
+  Lifecycle gap on this route: no manifest registers `InstrumentsApp`, so its OnShutdown (architecture: lifecycle) does
+  not run; the windows simply close with Revit. Wiring it needs an AddIn entry in the shared `NsRevitAddins-2025.addin`
+  (the owner's call, with D3).
 - Published: `2025\RibbonPanel` (MyRibbonPanel, MEPUtils, PDFExporter, Instruments + its DLLs) and `2025\MEPUtils`;
   the previous folders are backed up in `H:\Backups\NsRevitAddins-2026-11-26`. ModelessForms-2025 is NOT rebuilt (it
   lacks the IssuesManager packages locally), so its deployed "Create Instrument!" entry stays until it is.

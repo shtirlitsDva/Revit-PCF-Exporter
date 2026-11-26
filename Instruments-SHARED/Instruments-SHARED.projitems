@@ -21,7 +21,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)Revit\NativeMethods.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Revit\PipePicker.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitModelSource.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitPlacementService.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitPlacementSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Revit\ViewClick.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitDispatcher.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitModel.cs" />

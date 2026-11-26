@@ -28,6 +28,8 @@ internal static class TestHelpers
     public static PipeFrame Pipe(Vec3 downstream, double outerRadiusMm = 30, Vec3 origin = default) =>
         Ok(PipeFrame.Create(origin, downstream, outerRadiusMm));
 
+    public static PipeSpan Span(double upstreamMm, double downstreamMm) => Ok(PipeSpan.Create(upstreamMm, downstreamMm));
+
     public static Instrument Instrument(string id, double inclinationDeg = 90, int parts = 2) =>
         new(
             Ok(InstrumentId.Create(id)),

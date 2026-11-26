@@ -5,6 +5,7 @@ using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Plumbing;
 using Autodesk.Revit.UI;
 using CSharpFunctionalExtensions;
+using Norsyn.Instruments.Application;
 using Norsyn.Instruments.Domain;
 using Norsyn.Instruments.Geometry;
 using Units = Norsyn.Instruments.Geometry.Units;
@@ -108,8 +109,6 @@ internal static class RevitModel
             : InstrumentsError.Revit("parameter.type", $"Parameter '{parameter.Name}' of {part} does not take that kind of value ({p.StorageType}).");
     }
 
-    /// <summary>Error code of a transaction Revit will not start (a read-only model): every later pick would meet it too.</summary>
-    public const string StartRefused = "transaction.start";
 
     /// <summary>Starts a transaction group; a read-only model or a running Revit command refuses it.</summary>
     public static UnitResult<InstrumentsError> Start(TransactionGroup group, string what)
@@ -118,11 +117,11 @@ internal static class RevitModel
         {
             return group.Start() == TransactionStatus.Started
                 ? UnitResult.Success<InstrumentsError>()
-                : InstrumentsError.Revit(StartRefused, $"Revit did not start {what}; nothing was changed.");
+                : InstrumentsError.Revit(PlacementErrors.StartRefused, $"Revit did not start {what}; nothing was changed.");
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
-            return InstrumentsError.Revit(StartRefused, $"Revit refused {what}: {ex.Message}");
+            return InstrumentsError.Revit(PlacementErrors.StartRefused, $"Revit refused {what}: {ex.Message}");
         }
     }
 
@@ -133,11 +132,11 @@ internal static class RevitModel
         {
             return transaction.Start() == TransactionStatus.Started
                 ? UnitResult.Success<InstrumentsError>()
-                : InstrumentsError.Revit(StartRefused, $"Revit did not start {what}; nothing was changed.");
+                : InstrumentsError.Revit(PlacementErrors.StartRefused, $"Revit did not start {what}; nothing was changed.");
         }
         catch (Autodesk.Revit.Exceptions.InvalidOperationException ex)
         {
-            return InstrumentsError.Revit(StartRefused, $"Revit refused {what}: {ex.Message}");
+            return InstrumentsError.Revit(PlacementErrors.StartRefused, $"Revit refused {what}: {ex.Message}");
         }
     }
 
@@ -174,6 +173,6 @@ internal static class RevitModel
     }
 
     /// <summary>How far the pipe reaches from a point on its centre line: end 0 is upstream, end 1 downstream (draw direction).</summary>
-    public static PipeSpan SpanOf(Line line, XYZ onAxis) =>
-        new(Units.FeetToMm(onAxis.DistanceTo(line.GetEndPoint(0))), Units.FeetToMm(onAxis.DistanceTo(line.GetEndPoint(1))));
+    public static Result<PipeSpan, InstrumentsError> SpanOf(Line line, XYZ onAxis) =>
+        PipeSpan.Create(Units.FeetToMm(onAxis.DistanceTo(line.GetEndPoint(0))), Units.FeetToMm(onAxis.DistanceTo(line.GetEndPoint(1))));
 }
