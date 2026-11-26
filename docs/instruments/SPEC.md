@@ -34,6 +34,20 @@ they differ.
   build) → fix them on this branch.
 - N6, the placement loop → move it into Core behind a step port, after the live test.
 - N7, the small items listed on the page → accepted as they are.
+- Live results, Revit 2025, 2026-11-26 (model Veddelev, profile "Norsyn standard", builds rolled back):
+  - Chain building: all 7 instruments on a horizontal DN100, a vertical DN65 and a sloped DN200 pipe, at 0/90/180/270°
+    and with the lean flipped, plus the ROW and HH groups: every takeoff connected to the host, every part mated with a
+    0.0 mm gap and opposite connector directions, 45° members at 45° to the pipe, ROW olets 150 mm apart, HH at
+    0/70/180/250°. The new `takeoff.size` path works. Angle 0 points up on a horizontal pipe; on a sloped pipe upper
+    parts can land on a lower level (the old command's level rule, kept).
+  - Preview capture: every plan captured, including both leans and the groups; nothing left in the model.
+  - Part Rolls: our top instruments keep one orientation relative to the pipe at every angle. The old command's
+    placements in the model vary per placement; ours matches the most common TS500 orientation (5 of 11). Rolls stay 0.
+  - DocumentChanged: Revit raises it for a rolled-back transaction AND for a rolled-back group, both with no element ids
+    (the group one even when it undid a committed transaction), so the model source's filter is right.
+  - `GetServer(Id)` returns the registered server object itself, so Unregister by identity works.
+  - The owner's run: the preview draws and turns in Place-here mode. A preview that reaches past an active section box
+    is cut at the box, exactly like model elements (Revit clips DirectContext3D at the section box).
 - Live Revit → requested from the owner (Revit 2025 + Rvt.Mcp + model with pipes, NN pipe types, instrument families).
   Live-only checks queued for it: preview redraw during PickPoint, timer ticks while Revit waits, RefreshActiveView and
   RemoveServer outside API context, rotation direction on screen, the 45° landing, DPI, plan views, PressEscape, focus,
