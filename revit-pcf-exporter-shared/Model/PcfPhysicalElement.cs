@@ -126,6 +126,8 @@ namespace PcfExporter.Model
                 sb.Append(TapsWriter.WriteSpecificTap(Element, "PCF_ELEM_TAP2", S));
             if (plst.PCF_ELEM_TAP3.GetValue(Element).IsNotNoE())
                 sb.Append(TapsWriter.WriteSpecificTap(Element, "PCF_ELEM_TAP3", S));
+            if (plst.PCF_ELEM_TAP4.GetValue(Element).IsNotNoE())
+                sb.Append(TapsWriter.WriteSpecificTap(Element, "PCF_ELEM_TAP4", S));
 
             //Write the TAP-element taps
             if (plst.PCF_ELEM_TAPS.GetValue(Element).IsNotNoE())
