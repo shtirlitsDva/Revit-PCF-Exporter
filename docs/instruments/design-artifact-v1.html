@@ -1,0 +1,1337 @@
+<title>Instruments Tool Design</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: one reading column of "stages". Each stage is a dark Revit-like canvas holding a WPF mockup, with notes beside it.
+   Colours are the real Norsyn tokens from revit-shared-utilities-shared/02 Theme/Colors.xaml. Single dark look, on purpose. */
+:root {
+  --ground: #191D23;      /* Brush.Bg.SurfaceLo */
+  --win: #20242B;         /* Brush.Bg.Window */
+  --panel: #2A2F37;       /* Brush.Bg.Panel */
+  --surface: #333944;     /* Brush.Bg.Surface */
+  --surface-hi: #3E4551;  /* Brush.Bg.SurfaceHi */
+  --border: #434B57;      /* Brush.Border */
+  --border-hi: #586274;   /* Brush.BorderHi */
+  --hair: #22262D;        /* Brush.Hairline */
+  --fg: #E6EAF0;          /* Brush.Text.Primary */
+  --fg2: #A6AFBD;         /* Brush.Text.Secondary */
+  --fg3: #5F6874;         /* Brush.Text.Disabled */
+  --accent: #4C8DD1;      /* Brush.Accent */
+  --accent-hi: #5FA0E2;   /* Brush.Accent.Hover */
+  --accent-lo: #3A72AD;   /* Brush.Accent.Press */
+  --warn: #EF7A66;        /* Brush.Warn */
+  --ok: #7FC08A;          /* Brush.Axis.Y, used as "found" */
+  --instr: #7A4FA3;       /* palette category colour "Instrumentation" */
+  --f-page: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --f-mono: "IBM Plex Mono", Consolas, "Cascadia Mono", monospace;
+  --f-ui: "Segoe UI", Selawik, "IBM Plex Sans", system-ui, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--ground); color: var(--fg); font-family: var(--f-page); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 32px 64px;
+}
+.wrap { max-width: 1180px; margin: 0 auto; display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: -0.01em; }
+h1 { font-size: 2.1rem; line-height: 1.15; }
+h2 { font-size: 1.45rem; }
+h3 { font-size: 1.05rem; }
+p { margin: 0; max-width: 68ch; }
+a { color: var(--accent-hi); }
+code, .mono { font-family: var(--f-mono); font-size: 0.86em; }
+:focus-visible { outline: 2px solid var(--accent-hi); outline-offset: 2px; }
+.eyebrow { font-size: 0.72rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg2); font-weight: 600; }
+.muted { color: var(--fg2); }
+.sec { display: flex; flex-direction: column; gap: 18px; }
+.sec-head { display: flex; flex-direction: column; gap: 6px; }
+
+/* ---------- header ---------- */
+.hero { display: flex; flex-direction: column; gap: 14px; border-bottom: 1px solid var(--border); padding-bottom: 28px; }
+.hero-meta { display: flex; flex-wrap: wrap; gap: 8px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--fg2); background: var(--win); }
+.pill.warn { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--border)); }
+.pill.acc { color: var(--accent-hi); border-color: color-mix(in srgb, var(--accent) 50%, var(--border)); }
+.howto { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; }
+.howto div { background: var(--win); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; font-size: 0.9rem; color: var(--fg2); }
+.howto b { color: var(--fg); display: block; font-weight: 600; margin-bottom: 2px; }
+
+/* ---------- glossary ---------- */
+.gloss { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px 28px; margin: 0; }
+.gloss div { display: flex; flex-direction: column; gap: 2px; padding-block: 8px; border-top: 1px solid var(--border); }
+.gloss dt { font-weight: 600; color: var(--accent-hi); }
+.gloss dd { margin: 0; color: var(--fg2); font-size: 0.92rem; }
+
+/* ---------- stage = canvas with mockup + notes ---------- */
+.stage { display: flex; flex-wrap: wrap; gap: 28px; align-items: flex-start; }
+.stage > .notes { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.notes ul, .notes ol { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 6px; color: var(--fg2); font-size: 0.93rem; }
+.notes li b { color: var(--fg); font-weight: 600; }
+.scroller { max-width: 100%; overflow-x: auto; padding-bottom: 6px; }
+.flag { border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn) 8%, var(--win)); padding: 10px 14px; border-radius: 0 6px 6px 0; font-size: 0.9rem; color: var(--fg2); }
+.flag b { color: var(--warn); }
+
+/* ---------- WPF mockup chrome ---------- */
+.win { font-family: var(--f-ui); font-size: 12px; line-height: 1.35; color: var(--fg); background: var(--win); border: 1px solid #0d0f12; border-radius: 6px; box-shadow: 0 14px 40px rgba(0,0,0,.45); overflow: hidden; flex: none; position: relative; }
+.tb { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 0 0 12px; background: #1B1F25; border-bottom: 1px solid var(--hair); }
+.tb-title { flex: 1; font-size: 12px; color: var(--fg); }
+.tb-btns { display: flex; height: 100%; }
+.tb-btns span { width: 40px; display: grid; place-items: center; color: var(--fg2); font-size: 11px; }
+.panel { width: 320px; }
+.pb { display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.row { display: flex; align-items: center; gap: 8px; }
+.lbl { color: var(--fg2); font-size: 11px; }
+.combo { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 26px; padding: 0 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; color: var(--fg); min-width: 0; }
+.combo::after { content: "▾"; color: var(--fg2); font-size: 10px; margin-left: 6px; }
+.field { height: 26px; display: flex; align-items: center; padding: 0 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; color: var(--fg); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field.focus { border-color: var(--accent); background: var(--surface-hi); }
+.field.ph { color: var(--fg3); }
+.field.num { width: 64px; justify-content: flex-end; font-variant-numeric: tabular-nums; }
+.btn1 { height: 26px; padding: 0 14px; border-radius: 3px; border: 1px solid var(--accent-lo); background: var(--accent); color: #fff; font: 600 12px var(--f-ui); cursor: pointer; }
+.btn1:hover { background: var(--accent-hi); }
+.btn1.big { height: 32px; width: 100%; font-size: 13px; }
+.btn2 { height: 24px; padding: 0 10px; border-radius: 3px; border: 1px solid var(--border); background: var(--surface); color: var(--fg); font: 12px var(--f-ui); cursor: pointer; white-space: nowrap; }
+.btn2:hover { border-color: var(--border-hi); background: var(--surface-hi); }
+.icon-btn { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 3px; border: 1px solid transparent; background: transparent; color: var(--fg2); font: 12px var(--f-ui); cursor: pointer; padding: 0; }
+.icon-btn:hover { border-color: var(--border); background: var(--surface); color: var(--fg); }
+.icon-btn.danger:hover { color: var(--warn); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
+.seg button { height: 24px; min-width: 34px; padding: 0 8px; border: 0; border-right: 1px solid var(--border); background: var(--surface); color: var(--fg2); font: 12px var(--f-ui); cursor: pointer; font-variant-numeric: tabular-nums; }
+.seg button:last-child { border-right: 0; }
+.seg button.on { background: var(--accent); color: #fff; font-weight: 600; }
+.status { display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-radius: 3px; font-size: 11.5px; }
+.status.warn { color: var(--warn); background: color-mix(in srgb, var(--warn) 10%, var(--win)); border: 1px solid color-mix(in srgb, var(--warn) 35%, var(--border)); }
+.status.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 8%, var(--win)); border: 1px solid color-mix(in srgb, var(--ok) 30%, var(--border)); }
+.status.info { color: var(--fg2); background: var(--panel); border: 1px solid var(--border); }
+.search { height: 26px; display: flex; align-items: center; gap: 6px; padding: 0 8px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; color: var(--fg3); }
+.list { display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; overflow: hidden; }
+.list-h { padding: 6px 10px 4px; font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg2); background: #262B32; border-bottom: 1px solid var(--hair); }
+.item { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; padding: 6px 10px; border-bottom: 1px solid var(--hair); cursor: default; }
+.item:last-child { border-bottom: 0; }
+.item.sel { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); box-shadow: inset 2px 0 0 var(--accent); }
+.item.off { opacity: .55; }
+.item .name { display: flex; flex-direction: column; min-width: 0; }
+.item .name b { font-weight: 600; font-size: 12px; }
+.item .name span { color: var(--fg2); font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tag { height: 22px; border-radius: 3px; display: grid; place-items: center; font: 700 10.5px var(--f-ui); color: #fff; background: var(--instr); letter-spacing: .02em; }
+.tag.grp { background: transparent; border: 1px solid var(--instr); color: #C9B3E3; }
+.warn-ico { color: var(--warn); font-size: 13px; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: center; }
+.hr { height: 1px; background: var(--hair); margin: 2px -12px; }
+.clickable { cursor: pointer; }
+
+/* panel during jig */
+.jig-box { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--accent-lo); border-radius: 4px; padding: 10px; }
+.jig-top { display: flex; gap: 12px; align-items: center; }
+.readout { display: flex; flex-direction: column; gap: 2px; }
+.readout .deg { font: 600 30px var(--f-ui); font-variant-numeric: tabular-nums; line-height: 1; }
+.readout .nm { color: var(--fg2); font-size: 11px; }
+.keys { color: var(--fg2); font-size: 11px; display: flex; flex-wrap: wrap; gap: 4px 10px; }
+kbd { font: 10.5px var(--f-ui); border: 1px solid var(--border-hi); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--fg); background: var(--surface); }
+
+/* Revit view mock */
+.rview { width: 600px; background: #2B3038; }
+.rview .tb { background: #1B1F25; }
+.rview svg { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+.rview-bar { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-top: 1px solid var(--hair); font-size: 11px; color: var(--fg2); flex-wrap: wrap; }
+.rview-bar .sp { flex: 1; }
+
+/* editor */
+.editor { width: 1060px; }
+.ed-body { display: grid; grid-template-columns: 200px 230px 1fr; min-height: 520px; }
+.ed-col { border-right: 1px solid var(--hair); display: flex; flex-direction: column; gap: 8px; padding: 10px; background: #23272F; }
+.ed-h { font-weight: 600; font-size: 12px; color: var(--fg); padding-bottom: 4px; display: flex; justify-content: space-between; align-items: center; }
+.ed-list { display: flex; flex-direction: column; gap: 1px; }
+.ed-list .li { padding: 6px 8px; border-radius: 3px; display: flex; align-items: center; gap: 8px; }
+.ed-list .li.sel { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); box-shadow: inset 2px 0 0 var(--accent); }
+.ed-list .li .sub { margin-left: auto; color: var(--fg2); font-size: 10.5px; }
+.ed-list .li .tag { width: 30px; flex: none; height: 18px; font-size: 9.5px; }
+.ed-grp { font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--fg2); padding: 8px 8px 2px; }
+.mod { color: var(--warn); font-size: 10px; }
+.ed-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; }
+.ed-folder { font-size: 10.5px; color: var(--fg2); word-break: break-all; }
+.ed-detail { padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; position: relative; min-width: 0; }
+.ed-detail .sect { display: flex; flex-direction: column; gap: 8px; }
+.sect-h { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--accent-hi); display: flex; align-items: baseline; gap: 10px; }
+.sect-h span { text-transform: none; letter-spacing: 0; font-weight: 400; color: var(--fg2); }
+.form2 { display: grid; grid-template-columns: 90px 1fr 50px 90px; gap: 8px 10px; align-items: center; }
+.radio { display: flex; align-items: center; gap: 7px; }
+.radio i { width: 13px; height: 13px; border-radius: 50%; border: 1px solid var(--border-hi); background: var(--surface); flex: none; }
+.radio.on i { border-color: var(--accent); background: radial-gradient(circle, var(--accent-hi) 0 3.5px, var(--surface) 4px); }
+.radio.dim { color: var(--fg2); }
+.mount { display: flex; flex-direction: column; gap: 6px; background: var(--panel); border: 1px solid var(--border); border-radius: 4px; padding: 10px; }
+.mount-sub { display: flex; gap: 8px; align-items: center; padding-left: 20px; }
+.chain { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); }
+.chain-h, .chain-r { display: grid; grid-template-columns: 26px 1fr 64px 108px 52px 28px; gap: 8px; align-items: center; padding: 6px 8px; }
+.chain-h { font-size: 10.5px; color: var(--fg2); border-bottom: 1px solid var(--hair); text-transform: uppercase; letter-spacing: .06em; }
+.chain-r { border-bottom: 1px solid var(--hair); position: relative; }
+.chain-r .n { color: var(--fg2); text-align: center; font-variant-numeric: tabular-nums; }
+.chain-r .chip { justify-self: start; font-size: 11px; color: var(--fg2); border: 1px dashed var(--border-hi); border-radius: 10px; padding: 1px 8px; }
+.chain-r.mountrow { background: #262B32; color: var(--fg2); }
+.chain-foot { padding: 8px; display: flex; gap: 8px; align-items: center; }
+.picker { position: absolute; left: 42px; top: 31px; width: 470px; z-index: 5; background: #2E343E; border: 1px solid var(--border-hi); border-radius: 4px; box-shadow: 0 12px 30px rgba(0,0,0,.5); overflow: hidden; }
+.picker .ph { padding: 5px 10px; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--fg2); background: #262B32; }
+.picker .po { padding: 6px 10px; display: flex; justify-content: space-between; gap: 10px; }
+.picker .po.hl { background: color-mix(in srgb, var(--accent) 28%, #2E343E); }
+.picker .po mark { background: none; color: var(--accent-hi); font-weight: 600; }
+.picker .po small { color: var(--fg2); font-size: 10.5px; white-space: nowrap; }
+.picker .pf { padding: 6px 10px; color: var(--fg2); font-size: 10.5px; border-top: 1px solid var(--hair); display: flex; justify-content: space-between; }
+.ed-foot { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-top: 1px solid var(--hair); background: #1E2228; }
+.ed-foot .sp { flex: 1; }
+.detail-win { width: 760px; }
+.detail-win .ed-detail { padding: 14px 16px 16px; }
+.members { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 4px; background: var(--panel); }
+.mem-h, .mem-r { display: grid; grid-template-columns: 26px 1fr 120px 100px 28px; gap: 8px; align-items: center; padding: 6px 8px; }
+.mem-h { font-size: 10.5px; color: var(--fg2); border-bottom: 1px solid var(--hair); text-transform: uppercase; letter-spacing: .06em; }
+.mem-r { border-bottom: 1px solid var(--hair); }
+.mem-r .n { color: var(--fg2); text-align: center; }
+.mem-r input { width: 100%; height: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: 3px; color: var(--fg); font: 12px var(--f-ui); padding: 0 6px; text-align: right; font-variant-numeric: tabular-nums; }
+.mem-r input:focus { border-color: var(--accent); background: var(--surface-hi); outline: none; }
+.sketches { display: flex; gap: 14px; flex-wrap: wrap; }
+.sketch { background: #23272F; border: 1px solid var(--border); border-radius: 4px; padding: 8px; display: flex; flex-direction: column; gap: 4px; }
+.sketch .cap { font-size: 10.5px; color: var(--fg2); letter-spacing: .06em; text-transform: uppercase; }
+.sketch svg { display: block; }
+#hhEnd { cursor: grab; touch-action: none; }
+
+/* ---------- figures ---------- */
+figure { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+figcaption { color: var(--fg2); font-size: 0.88rem; max-width: 80ch; }
+.fig-box { background: var(--win); border: 1px solid var(--border); border-radius: 6px; padding: 14px; }
+.fig-box svg { display: block; width: 100%; height: auto; }
+
+/* ---------- code ---------- */
+pre.code { margin: 0; background: #14171C; border: 1px solid var(--border); border-radius: 6px; padding: 14px 16px; overflow-x: auto; font: 12.5px/1.55 var(--f-mono); color: #CBD3DE; }
+.k { color: #8FB6E8; } .s { color: #A9CF9A; } .c { color: var(--fg3); } .t { color: #D7B6F0; } .nmb { color: #E9C46A; }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 18px; }
+.two > * { min-width: 0; }
+
+/* ---------- decided / build ---------- */
+.dlist { display: grid; grid-template-columns: repeat(auto-fit, minmax(330px, 1fr)); gap: 10px 26px; margin: 0; padding: 0; list-style: none; }
+.dlist li { padding: 9px 0; border-top: 1px solid var(--border); color: var(--fg2); font-size: 0.92rem; }
+.dlist li b { color: var(--fg); font-weight: 600; display: block; }
+.steps { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 0; counter-reset: st; }
+.steps li { counter-increment: st; display: grid; grid-template-columns: 34px 1fr; gap: 12px; padding: 10px 0; border-top: 1px solid var(--border); color: var(--fg2); font-size: 0.93rem; }
+.steps li::before { content: counter(st); font: 600 0.95rem var(--f-mono); color: var(--accent-hi); }
+.steps li b { color: var(--fg); font-weight: 600; }
+.rm { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.rm div { background: var(--win); border: 1px solid var(--border); border-radius: 6px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
+.rm h3 { font-size: 0.95rem; }
+.rm ul { margin: 0; padding-left: 1.1em; color: var(--fg2); font-size: 0.9rem; display: flex; flex-direction: column; gap: 3px; }
+
+/* ---------- decision cards ---------- */
+.qs { display: flex; flex-direction: column; gap: 16px; }
+.q { background: var(--win); border: 1px solid var(--border); border-radius: 8px; padding: 16px 18px; display: flex; flex-direction: column; gap: 10px; }
+.q-head { display: flex; gap: 12px; align-items: baseline; }
+.q-n { font: 600 0.9rem var(--f-mono); color: var(--accent-hi); flex: none; }
+.q-ctx { color: var(--fg2); font-size: 0.92rem; max-width: 90ch; }
+.opts { display: flex; flex-direction: column; gap: 6px; }
+.opt { display: grid; grid-template-columns: 18px 1fr; gap: 10px; align-items: start; padding: 9px 12px; border: 1px solid var(--border); border-radius: 6px; cursor: pointer; background: var(--panel); }
+.opt:hover { border-color: var(--border-hi); }
+.opt:has(input:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+.opt input { margin: 3px 0 0; accent-color: var(--accent); }
+.opt-b { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.opt-l { font-weight: 500; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.opt-d { color: var(--fg2); font-size: 0.88rem; }
+.opt-svg { margin-top: 4px; }
+.badge { font-size: 0.7rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; padding: 1px 7px; border-radius: 999px; background: var(--accent); color: #fff; }
+.badge.guess { background: transparent; color: var(--warn); border: 1px solid var(--warn); }
+textarea { width: 100%; min-height: 54px; resize: vertical; background: var(--surface); color: var(--fg); border: 1px solid var(--border); border-radius: 5px; padding: 8px 10px; font: 0.9rem var(--f-page); }
+textarea:focus { border-color: var(--accent); outline: none; background: var(--surface-hi); }
+.cmt-l { font-size: 0.8rem; color: var(--fg2); }
+.collate { display: flex; flex-direction: column; gap: 10px; background: var(--win); border: 1px solid var(--accent-lo); border-radius: 8px; padding: 18px; }
+.collate-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.collate button { height: 38px; padding: 0 20px; font: 600 0.95rem var(--f-page); border-radius: 5px; border: 1px solid var(--accent-lo); background: var(--accent); color: #fff; cursor: pointer; }
+.collate button:hover { background: var(--accent-hi); }
+#collateOut { min-height: 220px; font: 12.5px/1.5 var(--f-mono); }
+#copyMsg { color: var(--ok); font-size: 0.9rem; }
+
+@media (max-width: 640px) {
+  h1 { font-size: 1.6rem; }
+  .q { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+
+<!-- ================= HEADER ================= -->
+<header class="hero">
+  <span class="eyebrow">Revit 2025 · .NET 8 · new add-in</span>
+  <h1>Instruments</h1>
+  <p class="muted">Mockups and design for the tool that replaces the two hard-coded instrumentation commands in MEPUtils (<code>CreateInstrumentation.cs</code> and <code>CreateInstrumentation_NN_2022.cs</code>). Chains are configured in profiles saved as JSON, placed with a live preview that turns all the way around the pipe, and can sit at 45°. Groups place several instruments at once, including the hedgehog.</p>
+  <div class="hero-meta">
+    <span class="pill warn">Nothing built yet</span>
+    <span class="pill acc">Mockups use the real Norsyn colour tokens</span>
+    <span class="pill">Family names taken from today's code</span>
+  </div>
+  <div class="howto">
+    <div><b>1 · Look at the mockups</b>Everything in a dark window frame is a WPF mockup. The Revit view and the hedgehog sketch respond to the mouse.</div>
+    <div><b>2 · Answer the decisions</b>At the bottom of the page. My recommendation is pre-selected. Change it, or pick Other and write your own.</div>
+    <div><b>3 · Collate and Copy</b>The button at the end copies all answers and comments. Paste them back into the chat and I start building.</div>
+  </div>
+</header>
+
+<!-- ================= GLOSSARY ================= -->
+<section class="sec" aria-labelledby="g-h">
+  <div class="sec-head">
+    <span class="eyebrow">Words I will use in code and UI</span>
+    <h2 id="g-h">Glossary</h2>
+    <p class="muted">You used "profile" both for the set you pick and for one chain, so I split them. Correct any name in the comments of decision 1.</p>
+  </div>
+  <dl class="gloss">
+    <div><dt>Profile</dt><dd>A named set you pick in the panel, for example "Norsyn standard" or "NN 2022". One JSON file. Holds instruments and groups.</dd></div>
+    <div><dt>Instrument</dt><dd>One placeable chain with a tag and a name, for example PT Pressure transmitter. A mount followed by parts.</dd></div>
+    <div><dt>Mount</dt><dd>How the chain starts on the pipe: a takeoff (olet made through a pipe type and size), a family on the pipe surface (thermostud), or the free end of a selected element.</dd></div>
+    <div><dt>Part</dt><dd>One family type in the chain. It connects to the free end of the part before it, exactly as <code>createNextElement</code> does today.</dd></div>
+    <div><dt>Group</dt><dd>Several instruments placed in one go. A <b>row</b> spaces them along the pipe. A <b>hedgehog</b> points them all at one spot on the pipe centre line.</dd></div>
+    <div><dt>Angle</dt><dd>Turn around the pipe axis. 0° is up, 90° is right when you look downstream. Chosen live while placing.</dd></div>
+    <div><dt>Inclination</dt><dd>Angle between the chain axis and the pipe centre line. 90° is the normal case; 45° for angled thermowells. Set per instrument.</dd></div>
+    <div><dt>Jig</dt><dd>The live preview while you choose the angle. It snaps to a step: 5, 10, 15, 45 or 90°.</dd></div>
+  </dl>
+</section>
+
+<!-- ================= PLACE PANEL IDLE ================= -->
+<section class="sec" aria-labelledby="p-h">
+  <div class="sec-head">
+    <span class="eyebrow">Mockup A · modeless window, stays open while you work</span>
+    <h2 id="p-h">The place panel</h2>
+  </div>
+  <div class="stage">
+    <div class="win panel" role="img" aria-label="Mockup of the Instruments place panel with the NN 2022 profile selected and two missing families">
+      <div class="tb"><span class="tb-title">Instruments</span><span class="tb-btns"><span>─</span><span>✕</span></span></div>
+      <div class="pb">
+        <div class="row"><span class="lbl">Profile</span><div class="combo">NN 2022</div><button class="btn2">Edit…</button></div>
+        <div class="status warn"><span class="warn-ico">▲</span><span>2 family types missing in this model. TI and FS can't be placed.</span></div>
+        <div class="search">⌕ <span>Search instruments</span></div>
+        <div class="list">
+          <div class="list-h">Instruments</div>
+          <div class="item sel"><span class="tag">PT</span><span class="name"><b>Pressure transmitter</b><span>Tap DN15 → DN15-SM-EL_2022 → Sitrans_P200_2022</span></span><span></span></div>
+          <div class="item"><span class="tag">PI</span><span class="name"><b>Manometer</b><span>Tap DN15 → DN15-SM-EL_2022 → WIKA.Manometer.233.50.100</span></span><span></span></div>
+          <div class="item"><span class="tag">TT</span><span class="name"><b>Temp. transmitter</b><span>Tap DN15 → WIKA.Termolomme.TW55-6 → Sitrans_TS500</span></span><span></span></div>
+          <div class="item off" title="Missing: WIKA.Termometer.A52.100 : Standard"><span class="tag">TI</span><span class="name"><b>Thermometer</b><span>Missing: WIKA.Termometer.A52.100</span></span><span class="warn-ico">▲</span></div>
+          <div class="item"><span class="tag">PS</span><span class="name"><b>Pressostat</b><span>Tap DN15 → DN15-SM-EL_2022 → Danfoss_pressostat_017-519166</span></span><span></span></div>
+          <div class="item off" title="Missing: FlowSwitch : Standard"><span class="tag">FS</span><span class="name"><b>Flow switch</b><span>Missing: FlowSwitch</span></span><span class="warn-ico">▲</span></div>
+          <div class="item"><span class="tag">ML</span><span class="name"><b>Auto air vent</b><span>Tap DN15 → DN15-SM-EL_2022 → hex nipple → Flexvent Super 1-2</span></span><span></span></div>
+          <div class="item"><span class="tag">DV</span><span class="name"><b>Drain valve</b><span>Tap DN25 → Broen svejse-nippel ventil DN25</span></span><span></span></div>
+          <div class="list-h">Groups</div>
+          <div class="item"><span class="tag grp">ROW</span><span class="name"><b>TT + PT + TI</b><span>3 instruments, 150 mm apart</span></span><span class="warn-ico" title="TI is missing a family">▲</span></div>
+          <div class="item"><span class="tag grp">HH</span><span class="name"><b>Hedgehog 4 × TT 45°</b><span>4 instruments meeting at one point</span></span><span></span></div>
+        </div>
+        <div class="kv">
+          <span class="lbl">Snap step</span>
+          <div class="seg"><button>5°</button><button>10°</button><button class="on">15°</button><button>45°</button><button>90°</button></div>
+          <span class="lbl">Start at</span>
+          <span>Last used · <b>Up</b></span>
+        </div>
+        <button class="btn1 big">Place PT</button>
+        <div class="status info">Double-click an instrument to place it straight away.</div>
+      </div>
+    </div>
+    <div class="notes">
+      <h3>What it does</h3>
+      <ul>
+        <li><b>Profile picker.</b> Lists the JSON files in the profiles folder. The choice is remembered.</li>
+        <li><b>Family check.</b> When you pick a profile, and again when you switch model, every family type and pipe type the profile needs is looked up in the active model. Missing ones grey out the instrument and show the exact names on hover.</li>
+        <li><b>Auto-load later.</b> Loading missing families from a library folder comes in a later version. The JSON carries a schema version, so adding a library path then needs no migration.</li>
+        <li><b>Chain preview text.</b> Each row shows the chain, so you can tell PT from PS at a glance.</li>
+        <li><b>Snap step and start angle</b> apply to the next placement. "Last used" means the next pipe starts where the last instrument pointed, for example straight up.</li>
+        <li><b>Modeless.</b> You can zoom, orbit and select in Revit while it is open. It sits on top of Revit, not on top of other programs.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= JIG ================= -->
+<section class="sec" aria-labelledby="j-h">
+  <div class="sec-head">
+    <span class="eyebrow">Mockup B · live, move the mouse over the Revit view</span>
+    <h2 id="j-h">Placing with the jig</h2>
+    <p class="muted">This simulation runs the same cursor-to-angle maths I plan for Revit. The pipe is deliberately sloped and skewed: placement no longer depends on the pipe being orthogonal.</p>
+  </div>
+  <div class="stage">
+    <div class="win panel" aria-label="Place panel while the jig runs">
+      <div class="tb"><span class="tb-title">Instruments</span><span class="tb-btns"><span>─</span><span>✕</span></span></div>
+      <div class="pb">
+        <div class="row"><span class="lbl">Profile</span><div class="combo">NN 2022</div></div>
+        <div class="list" id="jigList">
+          <div class="item sel clickable" data-inst="pt"><span class="tag">PT</span><span class="name"><b>Pressure transmitter</b><span>Inclination 90°</span></span><span></span></div>
+          <div class="item clickable" data-inst="tt45"><span class="tag">TT</span><span class="name"><b>Temp. transmitter 45°</b><span>Thermostud → thermowell → TS500</span></span><span></span></div>
+          <div class="item clickable" data-inst="pi"><span class="tag">PI</span><span class="name"><b>Manometer</b><span>Inclination 90°</span></span><span></span></div>
+        </div>
+        <div class="jig-box">
+          <div class="jig-top">
+            <svg id="dial" width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="Pipe cross-section dial showing the current angle; click to set an angle" class="clickable"></svg>
+            <div class="readout">
+              <span class="lbl">Angle</span>
+              <span class="deg" id="degOut">0°</span>
+              <span class="nm" id="degName">Up</span>
+            </div>
+          </div>
+          <div class="kv">
+            <span class="lbl">Snap step</span>
+            <div class="seg" id="stepSeg"><button data-step="5">5°</button><button data-step="10">10°</button><button data-step="15" class="on">15°</button><button data-step="45">45°</button><button data-step="90">90°</button></div>
+          </div>
+          <div class="row" id="leanRow" hidden><span class="lbl">Lean</span><span id="leanTxt">Tip points upstream</span><button class="btn2" id="flipBtn" style="margin-left:auto">Flip</button></div>
+          <div class="keys"><span>Click in view: place</span><span><kbd>Esc</kbd> stop</span><span>Click the dial: set angle</span></div>
+        </div>
+        <div class="status info" id="jigStatus">Pick a point on a pipe. The preview starts at the last angle used.</div>
+      </div>
+    </div>
+    <div class="win rview">
+      <div class="tb"><span class="tb-title">{3D} · Revit view</span><span class="tb-btns"><span>─</span><span>✕</span></span></div>
+      <svg id="jigView" viewBox="0 0 600 400" role="img" aria-label="Sloped pipe with a translucent instrument preview that turns around the pipe as the cursor moves"></svg>
+      <div class="rview-bar">
+        <span>View</span>
+        <div class="seg" id="viewSeg"><button data-view="iso" class="on">3D view</button><button data-view="plan">Plan view</button></div>
+        <span class="sp"></span>
+        <span id="viewNote">Cursor angle is read around the pipe's cross-section as seen on screen.</span>
+      </div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="notes">
+      <h3>The placement steps</h3>
+      <ol>
+        <li><b>Pick a point on any pipe.</b> Any slope or direction. The point is projected onto the pipe centre line.</li>
+        <li><b>The preview appears</b> at the last angle you used. Each preview is built once per pick: the chain is created in a transaction, its geometry is read, and the transaction is rolled back. Turning it is then just a rotation.</li>
+        <li><b>Move the cursor around the pipe.</b> The preview turns and snaps to the step. The panel dial and number follow. Click the dial to jump to an angle.</li>
+        <li><b>Click to place.</b> The real chain is built at that angle as one undo step (Ctrl+Z removes the whole instrument). The next pick starts at once; <kbd>Esc</kbd> stops.</li>
+      </ol>
+    </div>
+    <div class="notes">
+      <h3>Not proven yet</h3>
+      <div class="flag"><b>Live preview during a pick.</b> Revit has no jig API. The plan is a DirectContext3D server that draws the preview, plus a timer that reads the cursor while Revit waits for the click. I have not yet seen Revit redraw that preview while it waits in <code>PickPoint</code>. The first build step is a spike in live Revit 2025 that answers this. <b>Fallback:</b> the preview turns only when you use the dial or arrow buttons in the panel, and a Place button commits. Less fluid, but it works.</div>
+      <div class="flag"><b>Keyboard during a pick</b> (for example a key to flip the 45° lean) is unconfirmed. Revit may swallow the keys. The panel's Flip button works either way; the spike decides on a shortcut.</div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= EDITOR ================= -->
+<section class="sec" aria-labelledby="e-h">
+  <div class="sec-head">
+    <span class="eyebrow">Mockup C · separate modeless window, opened from Edit…</span>
+    <h2 id="e-h">The profile editor: an instrument</h2>
+  </div>
+  <div class="scroller">
+    <div class="win editor" role="img" aria-label="Mockup of the profile editor showing the TT instrument chain with the family picker open on the second part">
+      <div class="tb"><span class="tb-title">Instruments · Profile editor</span><span class="tb-btns"><span>─</span><span>☐</span><span>✕</span></span></div>
+      <div class="ed-body">
+        <aside class="ed-col">
+          <div class="ed-h">Profiles</div>
+          <div class="ed-list">
+            <div class="li">Norsyn standard <span class="sub">8 · 1</span></div>
+            <div class="li sel">NN 2022 <span class="mod" title="Unsaved changes">●</span><span class="sub">8 · 2</span></div>
+          </div>
+          <div class="ed-actions"><button class="btn2">New</button><button class="btn2">Duplicate</button><button class="btn2">Rename</button><button class="btn2">Delete</button></div>
+          <div class="ed-folder">Folder<br>%APPDATA%\Norsyn\Instruments\Profiles · <a>Change…</a></div>
+        </aside>
+        <aside class="ed-col">
+          <div class="ed-h">NN 2022</div>
+          <div class="ed-list">
+            <div class="ed-grp">Instruments</div>
+            <div class="li"><span class="tag">PT</span>Pressure transmitter</div>
+            <div class="li"><span class="tag">PI</span>Manometer</div>
+            <div class="li sel"><span class="tag">TT</span>Temp. transmitter</div>
+            <div class="li"><span class="tag">TT</span>Temp. transm. 45°</div>
+            <div class="li"><span class="tag">TI</span>Thermometer <span class="sub warn-ico">▲</span></div>
+            <div class="li"><span class="tag">PS</span>Pressostat</div>
+            <div class="li"><span class="tag">ML</span>Auto air vent</div>
+            <div class="li"><span class="tag">DV</span>Drain valve</div>
+            <div class="ed-grp">Groups</div>
+            <div class="li"><span class="tag grp">ROW</span>TT + PT + TI</div>
+            <div class="li"><span class="tag grp">HH</span>Hedgehog 4 × TT</div>
+          </div>
+          <div class="ed-actions"><button class="btn2">+ Instrument</button><button class="btn2">+ Group</button><button class="btn2">Duplicate</button></div>
+        </aside>
+        <section class="ed-detail">
+          <div class="form2">
+            <span class="lbl">Name</span><div class="field">Temp. transmitter</div>
+            <span class="lbl">Tag</span><div class="field">TT</div>
+          </div>
+          <div class="row"><span class="lbl" style="width:90px">Inclination</span><div class="seg"><button class="on">90°</button><button>45°</button><button>Custom</button></div><span class="lbl">to the pipe centre line</span></div>
+          <div class="sect">
+            <div class="sect-h">Mount <span>how the chain starts on the pipe</span></div>
+            <div class="mount">
+              <div class="radio on"><i></i>Takeoff made from a pipe type</div>
+              <div class="mount-sub"><span class="lbl">Pipe type</span><div class="combo" style="max-width:260px">Selected pipe's type + suffix</div><div class="field" style="width:70px">_TAP</div><span class="lbl">Size</span><div class="combo" style="max-width:76px">DN15</div></div>
+              <div class="radio dim"><i></i>Family placed on the pipe surface (for 45°, e.g. thermostud)</div>
+              <div class="radio dim"><i></i>Continue from the free end of a selected element</div>
+            </div>
+          </div>
+          <div class="sect">
+            <div class="sect-h">Parts <span>each part connects to the free end of the one above</span></div>
+            <div class="chain">
+              <div class="chain-h"><span>#</span><span>Family : Type</span><span>Roll</span><span>Parameters</span><span>Order</span><span></span></div>
+              <div class="chain-r mountrow"><span class="n">0</span><span>Takeoff · Pipe_Class_C02_15-500_EN10220_SMLS_WLD_TAP · DN15</span><span></span><span></span><span></span><span></span></div>
+              <div class="chain-r"><span class="n">1</span><div class="field">WIKA.Termolomme.TW55-6 : L200.U65.G1/2.9</div><div class="field num">0°</div><span class="chip">+ Add</span><span class="row"><button class="icon-btn" title="Move up">↑</button><button class="icon-btn" title="Move down">↓</button></span><button class="icon-btn danger" title="Remove part">✕</button></div>
+              <div class="chain-r"><span class="n">2</span><div class="field focus">sitrans ts|</div><div class="field num">0°</div><span class="chip">+ Add</span><span class="row"><button class="icon-btn">↑</button><button class="icon-btn">↓</button></span><button class="icon-btn danger">✕</button>
+                <div class="picker">
+                  <div class="ph">Pipe Accessories</div>
+                  <div class="po hl"><span><mark>Sitrans_TS</mark>500 : Standard</span><small>2 connectors</small></div>
+                  <div class="po"><span><mark>Sitrans</mark>_P200 : Standard</span><small>1 connector</small></div>
+                  <div class="po"><span><mark>Sitrans</mark>_P200_2022 : Sitrans_P200_2022</span><small>1 connector</small></div>
+                  <div class="pf"><span>3 of 214 family types with pipe connectors in this model</span><span>↑ ↓ Enter</span></div>
+                </div>
+              </div>
+              <div class="chain-foot"><button class="btn1">+ Add next</button><span class="lbl">Roll turns a part around the connection axis. It fixes today's "places the instrument at wrong angle" TODO.</span></div>
+            </div>
+          </div>
+        </section>
+      </div>
+      <div class="ed-foot"><span class="status ok">✓ All 3 types found in the active model</span><span class="sp"></span><button class="btn2">Revert</button><button class="btn1">Save profile</button></div>
+    </div>
+  </div>
+  <div class="stage">
+    <div class="notes">
+      <h3>How the editor works</h3>
+      <ul>
+        <li><b>Start with one row, add with + Add next,</b> remove with ✕, reorder with ↑ ↓.</li>
+        <li><b>The family picker is dynamic.</b> It reads the active model and lists only family types that have pipe connectors, grouped by category. Typing filters. A type that is in the profile but not in the model stays in the row, marked ▲.</li>
+        <li><b>Parameters</b> are per-part overrides. Example from today's Auto ML chain: the hex nipple sets <code>connection_diameter1 = 15 mm</code>.</li>
+        <li><b>Validation as you type.</b> A part with one connector must be last; a 45° instrument needs a surface mount (or a takeoff family that allows angles, see decision 4). Save is blocked until the list of problems is empty, and the list says what to fix.</li>
+        <li><b>Save writes the JSON file.</b> The place panel picks up the change at once.</li>
+      </ul>
+    </div>
+    <figure class="notes">
+      <h3>How a chain is built (kept from today's code)</h3>
+      <div class="fig-box">
+        <svg viewBox="0 0 520 150" role="img" aria-label="Chain building: a takeoff at the chosen angle, then each part mated face to face with the previous part's free connector">
+          <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill: var(--fg2)"/></marker></defs>
+          <rect x="6" y="52" width="92" height="46" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/>
+          <text x="52" y="72" text-anchor="middle" style="fill: var(--fg); font: 600 12px var(--f-page)">Pipe</text>
+          <text x="52" y="88" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">any slope</text>
+          <rect x="140" y="52" width="100" height="46" rx="4" style="fill: var(--surface); stroke: var(--accent)"/>
+          <text x="190" y="72" text-anchor="middle" style="fill: var(--fg); font: 600 12px var(--f-page)">Takeoff</text>
+          <text x="190" y="88" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">olet DN15</text>
+          <rect x="282" y="52" width="100" height="46" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/>
+          <text x="332" y="72" text-anchor="middle" style="fill: var(--fg); font: 600 12px var(--f-page)">Part 1</text>
+          <text x="332" y="88" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">thermowell</text>
+          <rect x="414" y="52" width="100" height="46" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/>
+          <text x="464" y="72" text-anchor="middle" style="fill: var(--fg); font: 600 12px var(--f-page)">Part 2</text>
+          <text x="464" y="88" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">TS500</text>
+          <line x1="98" y1="75" x2="138" y2="75" style="stroke: var(--fg2)" marker-end="url(#arr)"/>
+          <line x1="240" y1="75" x2="280" y2="75" style="stroke: var(--fg2)" marker-end="url(#arr)"/>
+          <line x1="382" y1="75" x2="412" y2="75" style="stroke: var(--fg2)" marker-end="url(#arr)"/>
+          <text x="119" y="40" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">dummy pipe</text>
+          <text x="119" y="118" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">at angle θ</text>
+          <text x="261" y="40" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">mate</text>
+          <text x="397" y="40" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">mate</text>
+          <text x="330" y="138" text-anchor="middle" style="fill: var(--fg2); font: 11px var(--f-page)">mate = In connector faces previous Out connector, then turn by Roll</text>
+        </svg>
+      </div>
+      <figcaption>Same mechanism as <code>CreateOlet</code> + <code>createNextElement</code> today, with two changes: the dummy pipe points along any angle around any pipe, and each part's turn about the connection axis is set by its Roll value instead of left to chance.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ================= GROUP ROW ================= -->
+<section class="sec" aria-labelledby="gr-h">
+  <div class="sec-head">
+    <span class="eyebrow">Mockup D · editor detail pane for a group</span>
+    <h2 id="gr-h">A row group: TT + PT + TI</h2>
+  </div>
+  <div class="stage">
+    <div class="scroller">
+      <div class="win detail-win" role="img" aria-label="Mockup of a row group with three members spaced 150 mm apart">
+        <div class="tb"><span class="tb-title">Profile editor · NN 2022 › TT + PT + TI</span><span class="tb-btns"><span>✕</span></span></div>
+        <section class="ed-detail">
+          <div class="form2"><span class="lbl">Name</span><div class="field">TT + PT + TI</div><span class="lbl">Tag</span><div class="field">ROW</div></div>
+          <div class="row"><span class="lbl" style="width:90px">Layout</span><div class="seg"><button class="on">Row along pipe</button><button>Hedgehog</button></div></div>
+          <div class="members">
+            <div class="mem-h"><span>#</span><span>Instrument</span><span>Spacing from previous</span><span>Angle offset</span><span></span></div>
+            <div class="mem-r"><span class="n">1</span><div class="combo">TT · Temp. transmitter</div><span class="lbl">first, at the pick</span><div class="field num">0°</div><button class="icon-btn danger">✕</button></div>
+            <div class="mem-r"><span class="n">2</span><div class="combo">PT · Pressure transmitter</div><div class="field num">150 mm</div><div class="field num">0°</div><button class="icon-btn danger">✕</button></div>
+            <div class="mem-r"><span class="n">3</span><div class="combo">TI · Thermometer</div><div class="field num">150 mm</div><div class="field num">0°</div><button class="icon-btn danger">✕</button></div>
+            <div class="chain-foot"><button class="btn1">+ Add member</button></div>
+          </div>
+          <div class="sketch">
+            <span class="cap">Side view · spacing is centre to centre of the takeoffs (see decision 8)</span>
+            <svg viewBox="0 0 700 150" width="100%" role="img" aria-label="Side view: three instruments on top of a pipe, 150 mm apart">
+              <rect x="20" y="96" width="660" height="34" rx="3" style="fill: var(--surface-hi); stroke: var(--border-hi)"/>
+              <line x1="20" y1="113" x2="680" y2="113" style="stroke: var(--fg3); stroke-dasharray: 10 4 2 4"/>
+              <g style="fill: var(--surface); stroke: var(--accent-hi)">
+                <rect x="183" y="80" width="14" height="16"/><rect x="185" y="40" width="10" height="40"/><rect x="178" y="18" width="24" height="22" rx="3"/>
+                <rect x="333" y="80" width="14" height="16"/><rect x="336" y="54" width="8" height="26"/><rect x="326" y="26" width="28" height="28" rx="14"/>
+                <rect x="483" y="80" width="14" height="16"/><rect x="486" y="44" width="8" height="36"/><circle cx="490" cy="30" r="14"/>
+              </g>
+              <g style="fill: var(--fg); font: 600 11px var(--f-ui)" text-anchor="middle"><text x="190" y="12">TT</text><text x="340" y="18">PT</text><text x="490" y="12">TI</text></g>
+              <g style="stroke: var(--fg2)"><line x1="190" y1="140" x2="340" y2="140"/><line x1="340" y1="140" x2="490" y2="140"/><line x1="190" y1="135" x2="190" y2="145"/><line x1="340" y1="135" x2="340" y2="145"/><line x1="490" y1="135" x2="490" y2="145"/></g>
+              <g style="fill: var(--fg2); font: 11px var(--f-ui)" text-anchor="middle"><text x="265" y="136">150</text><text x="415" y="136">150</text></g>
+              <text x="560" y="88" style="fill: var(--fg2); font: 11px var(--f-ui)">→ row direction, flip while placing</text>
+            </svg>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="notes">
+      <h3>Groups</h3>
+      <ul>
+        <li><b>Members are instruments from the same profile.</b> Change the PT chain once and every group that uses it follows.</li>
+        <li><b>Placing a group</b> uses the same jig: the first member goes at the pick, the rest follow along the pipe, and the whole group turns around the pipe together.</li>
+        <li><b>Angle offset</b> turns one member relative to the group, for example 180° to put the thermometer underneath.</li>
+        <li><b>One undo step</b> for the whole group.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= HEDGEHOG ================= -->
+<section class="sec" aria-labelledby="hh-h">
+  <div class="sec-head">
+    <span class="eyebrow">Mockup E · live, drag a spoke or type an angle</span>
+    <h2 id="hh-h">The hedgehog</h2>
+    <p class="muted">Four TT 45° chains (thermostud, thermowell, transmitter) whose centre lines meet in one point on the pipe centre line. The side angles below are my guess at what "rotated 20°" means; decision 5 asks.</p>
+  </div>
+  <div class="stage">
+    <div class="scroller">
+      <div class="win detail-win" aria-label="Hedgehog group editor">
+        <div class="tb"><span class="tb-title">Profile editor · NN 2022 › Hedgehog 4 × TT</span><span class="tb-btns"><span>✕</span></span></div>
+        <section class="ed-detail">
+          <div class="form2"><span class="lbl">Name</span><div class="field">Hedgehog 4 × TT 45°</div><span class="lbl">Tag</span><div class="field">HH</div></div>
+          <div class="row"><span class="lbl" style="width:90px">Layout</span><div class="seg"><button>Row along pipe</button><button class="on">Hedgehog</button></div><span class="lbl">all centre lines meet at one point</span></div>
+          <div class="members" id="hhMembers">
+            <div class="mem-h"><span>#</span><span>Instrument</span><span>Angle around pipe</span><span>Inclination</span><span></span></div>
+          </div>
+          <div class="sketches">
+            <div class="sketch"><span class="cap">End view · looking downstream</span><svg id="hhEnd" width="250" height="250" viewBox="0 0 250 250" role="img" aria-label="End view of the pipe with four instrument spokes; drag to change angles"></svg></div>
+            <div class="sketch" style="flex:1; min-width: 300px"><span class="cap">Side view · centre lines meet at C</span><svg id="hhSide" viewBox="0 0 420 250" width="100%" role="img" aria-label="Side view: four inclined instruments whose centre lines meet at point C on the pipe centre line"></svg></div>
+          </div>
+        </section>
+      </div>
+    </div>
+    <div class="notes">
+      <h3>Geometry</h3>
+      <ul>
+        <li><b>One point C</b> is picked on the pipe. Each member's axis runs from C at 45° to the centre line, turned to its own angle around the pipe.</li>
+        <li><b>Where it meets the pipe wall:</b> distance from C along the axis is <code>R / sin 45°</code>. That gives each thermostud's position exactly, so the four line up by construction.</li>
+        <li><b>The whole hedgehog turns</b> around the pipe in the jig, and the 45° lean flips as one.</li>
+        <li><b>Not fully generic, on purpose.</b> The hedgehog is a group layout ("meet at one point") with per-member angles. It reuses the instrument and group code instead of being its own feature.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ================= JSON ================= -->
+<section class="sec" aria-labelledby="js-h">
+  <div class="sec-head">
+    <span class="eyebrow">What Save writes</span>
+    <h2 id="js-h">The profile file</h2>
+    <p class="muted">One file per profile. Shortened. Names are from today's NN code, except the thermostud, which I don't know yet.</p>
+  </div>
+  <div class="two">
+    <pre class="code"><span class="c">// NN 2022.instruments.json</span>
+{
+  <span class="k">"schemaVersion"</span>: <span class="nmb">1</span>,
+  <span class="k">"name"</span>: <span class="s">"NN 2022"</span>,
+  <span class="k">"instruments"</span>: [
+    {
+      <span class="k">"id"</span>: <span class="s">"pt"</span>, <span class="k">"tag"</span>: <span class="s">"PT"</span>, <span class="k">"name"</span>: <span class="s">"Pressure transmitter"</span>,
+      <span class="k">"inclination"</span>: { <span class="k">"kind"</span>: <span class="s">"perpendicular"</span> },
+      <span class="k">"mount"</span>: {
+        <span class="k">"kind"</span>: <span class="s">"takeoff"</span>, <span class="k">"sizeMm"</span>: <span class="nmb">15</span>,
+        <span class="k">"pipeType"</span>: { <span class="k">"kind"</span>: <span class="s">"selectedPlusSuffix"</span>, <span class="k">"suffix"</span>: <span class="s">"_TAP"</span> }
+      },
+      <span class="k">"parts"</span>: [
+        { <span class="k">"familyType"</span>: <span class="s">"DN15-SM-EL_2022: DN15-SM-EL_2022"</span> },
+        { <span class="k">"familyType"</span>: <span class="s">"Sitrans_P200_2022: Sitrans_P200_2022"</span> }
+      ]
+    },
+    {
+      <span class="k">"id"</span>: <span class="s">"tt45"</span>, <span class="k">"tag"</span>: <span class="s">"TT"</span>, <span class="k">"name"</span>: <span class="s">"Temp. transmitter 45°"</span>,
+      <span class="k">"inclination"</span>: { <span class="k">"kind"</span>: <span class="s">"angled"</span>, <span class="k">"degrees"</span>: <span class="nmb">45</span> },
+      <span class="k">"mount"</span>: { <span class="k">"kind"</span>: <span class="s">"surfaceFamily"</span>, <span class="k">"familyType"</span>: <span class="s">"THERMOSTUD: TBD"</span> },
+      <span class="k">"parts"</span>: [
+        { <span class="k">"familyType"</span>: <span class="s">"WIKA.Termolomme.TW55-6: L200.U65.G1/2.9"</span> },
+        { <span class="k">"familyType"</span>: <span class="s">"Sitrans_TS500: Standard"</span>, <span class="k">"rollDeg"</span>: <span class="nmb">90</span> }
+      ]
+    }
+  ],
+  <span class="k">"groups"</span>: [
+    {
+      <span class="k">"id"</span>: <span class="s">"hh"</span>, <span class="k">"name"</span>: <span class="s">"Hedgehog 4 × TT 45°"</span>,
+      <span class="k">"layout"</span>: { <span class="k">"kind"</span>: <span class="s">"hedgehog"</span> },
+      <span class="k">"members"</span>: [
+        { <span class="k">"instrument"</span>: <span class="s">"tt45"</span>, <span class="k">"angleDeg"</span>: <span class="nmb">0</span> },
+        { <span class="k">"instrument"</span>: <span class="s">"tt45"</span>, <span class="k">"angleDeg"</span>: <span class="nmb">70</span> },
+        { <span class="k">"instrument"</span>: <span class="s">"tt45"</span>, <span class="k">"angleDeg"</span>: <span class="nmb">180</span> },
+        { <span class="k">"instrument"</span>: <span class="s">"tt45"</span>, <span class="k">"angleDeg"</span>: <span class="nmb">290</span> }
+      ]
+    }
+  ]
+}</pre>
+    <div class="notes">
+      <h3>The same thing in the code</h3>
+      <p class="muted">Each <code>"kind"</code> in the file is one case of a C# 15 union. The compiler warns if a <code>switch</code> forgets a case, and the build treats that warning as an error.</p>
+      <pre class="code"><span class="k">public</span> <span class="k">union</span> <span class="t">Mount</span>(<span class="t">TakeoffMount</span>, <span class="t">SurfaceMount</span>, <span class="t">ContinueFromSelection</span>);
+<span class="k">public</span> <span class="k">union</span> <span class="t">PipeTypeRule</span>(<span class="t">FixedPipeType</span>, <span class="t">SelectedPlusSuffix</span>);
+<span class="k">public</span> <span class="k">union</span> <span class="t">GroupLayout</span>(<span class="t">RowLayout</span>, <span class="t">HedgehogLayout</span>);
+
+<span class="k">public sealed record</span> <span class="t">TakeoffMount</span>(<span class="t">PipeTypeRule</span> PipeType, <span class="t">NominalSize</span> Size);
+
+<span class="c">// No null, no exceptions for expected failures:</span>
+<span class="t">Result</span>&lt;<span class="t">PlacedChain</span>, <span class="t">InstrumentsError</span>&gt; Start(<span class="t">PipePick</span> pick, <span class="t">Mount</span> mount) =&gt;
+    mount <span class="k">switch</span>
+    {
+        <span class="t">TakeoffMount</span> t          =&gt; _takeoffs.Create(pick, t),
+        <span class="t">SurfaceMount</span> s          =&gt; _surface.Place(pick, s),
+        <span class="t">ContinueFromSelection</span> c =&gt; _selection.FreeEnd(c),
+    };
+
+<span class="c">// A missing family is a value, not a crash:</span>
+<span class="t">Maybe</span>&lt;<span class="t">FamilySymbol</span>&gt; FindType(<span class="t">FamilyTypeName</span> name);</pre>
+      <p class="muted">Loading a file returns <code>Result&lt;Profile, InstrumentsError&gt;</code> with every problem listed (unknown family reference, a group pointing at a deleted instrument, a 45° chain without a surface mount), so a broken file explains itself instead of throwing.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ARCHITECTURE ================= -->
+<section class="sec" aria-labelledby="a-h">
+  <div class="sec-head">
+    <span class="eyebrow">How it is built</span>
+    <h2 id="a-h">Architecture</h2>
+  </div>
+  <figure>
+    <div class="fig-box scroller">
+      <svg viewBox="0 0 940 360" style="min-width: 760px" role="img" aria-label="Three layers: WPF windows and view models on the UI thread, a pure C# core that is unit-tested, and Revit edges on the API thread reached only through an ExternalEvent dispatcher">
+        <defs><marker id="arr2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" style="fill: var(--fg2)"/></marker></defs>
+        <g style="font: 11px var(--f-page)">
+          <rect x="10" y="10" width="270" height="250" rx="6" style="fill: none; stroke: var(--border); stroke-dasharray: 4 4"/>
+          <text x="22" y="32" style="fill: var(--fg2); font-weight: 600; letter-spacing: .08em">WINDOWS · UI THREAD</text>
+          <rect x="30" y="48" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="145" y="71" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Place panel (XAML)</text>
+          <rect x="30" y="96" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="145" y="119" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Profile editor (XAML)</text>
+          <rect x="30" y="160" width="230" height="44" rx="4" style="fill: var(--surface); stroke: var(--accent)"/><text x="145" y="179" text-anchor="middle" style="fill: var(--fg); font-size: 12px">View models</text><text x="145" y="195" text-anchor="middle" style="fill: var(--fg2)">CommunityToolkit.Mvvm</text>
+          <text x="145" y="240" text-anchor="middle" style="fill: var(--fg2)">styles only from central Theme.xaml</text>
+
+          <rect x="335" y="10" width="270" height="250" rx="6" style="fill: none; stroke: var(--border); stroke-dasharray: 4 4"/>
+          <text x="347" y="32" style="fill: var(--fg2); font-weight: 600; letter-spacing: .08em">CORE · PURE C#, UNIT-TESTED</text>
+          <rect x="355" y="48" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="470" y="71" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Profile model (unions)</text>
+          <rect x="355" y="96" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="470" y="119" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Validation → Result</text>
+          <rect x="355" y="144" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="470" y="167" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Angle, snap, group geometry</text>
+          <rect x="355" y="192" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="470" y="215" text-anchor="middle" style="fill: var(--fg); font-size: 12px">JSON mapping (System.Text.Json)</text>
+
+          <rect x="660" y="10" width="270" height="250" rx="6" style="fill: none; stroke: var(--border); stroke-dasharray: 4 4"/>
+          <text x="672" y="32" style="fill: var(--fg2); font-weight: 600; letter-spacing: .08em">REVIT EDGES · API THREAD</text>
+          <rect x="680" y="48" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="795" y="71" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Family catalog</text>
+          <rect x="680" y="96" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="795" y="119" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Pipe and point picker</text>
+          <rect x="680" y="144" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--border-hi)"/><text x="795" y="167" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Chain builder (takeoff + mate)</text>
+          <rect x="680" y="192" width="230" height="38" rx="4" style="fill: var(--surface); stroke: var(--warn)"/><text x="795" y="215" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Jig preview (DirectContext3D)</text>
+
+          <rect x="355" y="296" width="230" height="44" rx="4" style="fill: var(--panel); stroke: var(--border-hi)"/><text x="470" y="316" text-anchor="middle" style="fill: var(--fg); font-size: 12px">Profile files</text><text x="470" y="332" text-anchor="middle" style="fill: var(--fg2)">*.instruments.json in a folder</text>
+
+          <line x1="260" y1="182" x2="353" y2="160" style="stroke: var(--fg2)" marker-end="url(#arr2)"/>
+          <text x="300" y="158" text-anchor="middle" style="fill: var(--fg2)">uses</text>
+          <path d="M260 196 C 310 290, 610 300, 678 214" style="fill: none; stroke: var(--accent-hi)" marker-end="url(#arr2)"/>
+          <text x="470" y="282" text-anchor="middle" style="fill: var(--accent-hi)">IRevitDispatcher: ExternalEvent → Task</text>
+          <line x1="678" y1="160" x2="587" y2="160" style="stroke: var(--fg2)" marker-end="url(#arr2)"/>
+          <text x="632" y="152" text-anchor="middle" style="fill: var(--fg2)">geometry</text>
+          <line x1="470" y1="232" x2="470" y2="250" style="stroke: var(--fg2)"/>
+          <line x1="470" y1="262" x2="470" y2="294" style="stroke: var(--fg2)" marker-end="url(#arr2)" marker-start="url(#arr2)"/>
+          <text x="520" y="292" style="fill: var(--fg2)">load / save</text>
+        </g>
+      </svg>
+    </div>
+    <figcaption>The windows never call the Revit API directly. Every Revit call goes through one dispatcher that queues it on an ExternalEvent and hands back a Task, so the panel stays responsive and modeless. The core has no Revit reference at all, which is what makes it testable without Revit. The orange box is the part the spike must prove.</figcaption>
+  </figure>
+
+  <div class="sec-head"><h3>Decided (tell me if you disagree)</h3></div>
+  <ul class="dlist">
+    <li><b>Revit 2025 / .NET 8 only</b>Compatibility with 2022–2024 is deferred until a client needs it. Then the same source gets a net48 build with polyfills.</li>
+    <li><b>C# 15 with native unions</b>Checked on this machine: <code>union</code> compiles and runs on net8 with a two-type polyfill, and a missing case in a switch gives warning CS8509, which we make an error. Needs the .NET 11 SDK (installed here) and a <code>global.json</code> that pins it.</li>
+    <li><b>CSharpFunctionalExtensions</b><code>Maybe&lt;T&gt;</code> for absent values, <code>Result&lt;T, InstrumentsError&gt;</code> for failures. One error record with kind, code and message.</li>
+    <li><b>System.Text.Json</b>Built into .NET 8, so no extra DLL in Revit 2025. A small DTO layer maps the file to the domain unions and back.</li>
+    <li><b>CommunityToolkit.Mvvm 8.4</b>Already shipped by the PCF exporter. <code>[ObservableProperty]</code> and <code>[RelayCommand]</code> remove the boilerplate.</li>
+    <li><b>Compiled XAML, no inline styles</b>All styles go in the central <code>Theme.xaml</code>, all colours in <code>Colors.xaml</code>. I add the missing control styles there (ComboBox, ListBox, RadioButton, CheckBox, segmented ToggleButton, ScrollBar, ToolTip), so every Norsyn window gains them.</li>
+    <li><b>Dark title bar</b>From the existing <code>ThemeManager.Apply</code> (DwmSetWindowAttribute via P/Invoke).</li>
+    <li><b>Dependency injection by hand</b>One composition root in the command that builds the services and view models. No container: the object graph is small and a container adds a DLL and indirection.</li>
+    <li><b>Edges catch, nothing else does</b>Revit calls that throw are wrapped in small adapters that return Result. One top-level guard per entry point (command, ExternalEvent handler, window event).</li>
+    <li><b>Remembered angle is a world direction</b>"Up" stays up on the next pipe even if that pipe is drawn the other way. Decision 7 confirms.</li>
+    <li><b>Tests</b>A new xUnit project for the core: JSON round-trip, validation, angle snap, remembered direction, hedgehog geometry, row spacing.</li>
+    <li><b>Repo rules</b>I add <code>docs/agents/RULES.md</code> with the no-null, no-exceptions-as-flow and union rules, and a pointer from <code>CLAUDE.md</code>. They apply to new code and code you touch.</li>
+  </ul>
+
+  <div class="sec-head"><h3>Build order</h3></div>
+  <ol class="steps">
+    <li><span><b>Spike in live Revit 2025.</b> Preview redraw while waiting for a click, cursor to angle, reading keys during a pick. Go or no-go for the live jig; otherwise the panel-driven fallback.</span></li>
+    <li><span><b>Core and tests.</b> Profile model, validation, JSON, angle maths, row and hedgehog geometry.</span></li>
+    <li><span><b>Placement engine.</b> Takeoff at any angle on any pipe, mating parts (ported from <code>createNextElement</code>), surface mount, 45°, groups. Seed "Norsyn standard" and "NN 2022" from today's chains and compare the result with the old command in a test model.</span></li>
+    <li><span><b>Place panel and jig.</b></span></li>
+    <li><span><b>Profile editor.</b></span></li>
+    <li><span><b>Switch over.</b> New button on the Norsyn tab, old commands removed, rules file added.</span></li>
+  </ol>
+</section>
+
+<!-- ================= REMOVAL ================= -->
+<section class="sec" aria-labelledby="r-h">
+  <div class="sec-head">
+    <span class="eyebrow">Switch-over</span>
+    <h2 id="r-h">What goes and what stays</h2>
+  </div>
+  <div class="rm">
+    <div><h3>Removed</h3><ul>
+      <li><code>09 CreateInstrumentation/01 CreateInstrumentation.cs</code></li>
+      <li><code>09 CreateInstrumentation/01 CreateInstrumentation_NN_2022.cs</code></li>
+      <li><code>09 CreateInstrumentation/04 NN_Schedule.cs</code> (replaced by the "+ _TAP" pipe type rule)</li>
+      <li><code>CreateInstrumentationCommand</code> and <code>CreateInstrumentationNNCommand</code> in <code>App/CategoryCommands.cs</code></li>
+      <li>Menu entries 6 and 7 in <code>MEPUtils.cs</code>, entry 6 in <code>MEPUtilsModeless.cs</code></li>
+    </ul></div>
+    <div><h3>Kept</h3><ul>
+      <li><code>03 ListsAndDicts.cs</code>: ten other MEPUtils tools import it as <code>lad</code></li>
+      <li>The "Pipe" operation (olet or tee stub at a chosen size): it is not an instrument. Decision 9.</li>
+      <li>"Add fittings to ML" becomes the "continue from selected element" mount. Decision 10.</li>
+    </ul></div>
+    <div><h3>New</h3><ul>
+      <li><code>Instruments-SHARED</code> + <code>Instruments-2025</code> (net8, WPF), referenced from <code>NorsynApps-2025</code> like the PCF exporter</li>
+      <li><code>Instruments.Tests</code> (xUnit, net8)</li>
+      <li>Button "Instruments" on the Norsyn tab via <code>[DevReloadButton]</code>, group "Instrumentation"</li>
+      <li>New control styles in <code>Theme.xaml</code>; <code>docs/agents/RULES.md</code></li>
+    </ul></div>
+  </div>
+</section>
+
+<!-- ================= DECISIONS ================= -->
+<section class="sec" aria-labelledby="d-h">
+  <div class="sec-head">
+    <span class="eyebrow">Only the ones you can answer</span>
+    <h2 id="d-h">Decisions</h2>
+    <p class="muted">My recommendation is pre-selected. "My guess" marks an answer that depends on a fact only you know.</p>
+  </div>
+  <div class="qs" id="qs"></div>
+  <div class="collate">
+    <div class="collate-row"><button type="button" id="collateBtn">Collate and Copy</button><span id="copyMsg" role="status"></span></div>
+    <label class="cmt-l" for="collateOut">Collated answers (also copied to the clipboard)</label>
+    <textarea id="collateOut" readonly placeholder="Press Collate and Copy. Your answers appear here."></textarea>
+  </div>
+</section>
+
+</div>
+
+<script>
+(() => {
+  /* ---------------- vector helpers ---------------- */
+  const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+  const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const norm = a => { const l = Math.hypot(a[0], a[1], a[2]); return [a[0] / l, a[1] / l, a[2] / l]; };
+  const rad = d => d * Math.PI / 180;
+  const deg = r => r * 180 / Math.PI;
+  const wrap360 = d => ((d % 360) + 360) % 360;
+  const NS = 'http://www.w3.org/2000/svg';
+  const el = (tag, attrs, style) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (style) e.setAttribute('style', style);
+    return e;
+  };
+  const pts = arr => arr.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+
+  function camera(f, upHint) {
+    f = norm(f);
+    const right = norm(cross(f, upHint));
+    const up = cross(right, f);
+    return { f, right, up };
+  }
+
+  /* ---------------- jig state ---------------- */
+  const SCENES = {
+    iso:  { cam: camera([-1, 1, -0.8], [0, 0, 1]), A: norm([1, 0.55, 0.35]), cx: 300, cy: 215 },
+    plan: { cam: camera([0, 0, -1], [0, 1, 0]),    A: norm([1, 0.55, 0]),    cx: 300, cy: 215 }
+  };
+  const INSTR = {
+    pt:   { incl: 90, parts: [{ len: 16, r: 9 }, { len: 46, r: 6.5 }, { len: 34, r: 15 }], label: 'PT' },
+    pi:   { incl: 90, parts: [{ len: 16, r: 9 }, { len: 40, r: 6.5 }, { len: 12, r: 24 }], label: 'PI' },
+    tt45: { incl: 45, parts: [{ len: 12, r: 11 }, { len: 52, r: 6 }, { len: 30, r: 13 }], label: 'TT' }
+  };
+  const R = 26, L = 260;
+  const state = { view: 'iso', step: 15, theta: 0, inst: 'pt', lean: 1, placed: [], degenerate: false };
+
+  function frame(sc) {
+    const A = sc.A;
+    let U = sub([0, 0, 1], mul(A, dot([0, 0, 1], A)));
+    if (Math.hypot(...U) < 1e-6) U = [0, 1, 0];
+    U = norm(U);
+    const V = cross(A, U);
+    return { A, U, V };
+  }
+  const proj = (sc, p) => [sc.cx + dot(p, sc.cam.right), sc.cy - dot(p, sc.cam.up)];
+  const proj2 = (sc, v) => [dot(v, sc.cam.right), -dot(v, sc.cam.up)];
+  const radial = (fr, th) => add(mul(fr.U, Math.cos(rad(th))), mul(fr.V, Math.sin(rad(th))));
+
+  function circlePoly(sc, c, n, r, seg = 28) {
+    const a = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+    const u = norm(cross(n, a)), v = cross(n, u);
+    const out = [];
+    for (let i = 0; i < seg; i++) {
+      const t = i / seg * Math.PI * 2;
+      out.push(proj(sc, add(c, add(mul(u, Math.cos(t) * r), mul(v, Math.sin(t) * r)))));
+    }
+    return out;
+  }
+
+  function cylinder(g, sc, s, e, r, style, capStyle) {
+    const S = proj(sc, s), E = proj(sc, e);
+    const dir = norm(sub(e, s));
+    const d2 = [E[0] - S[0], E[1] - S[1]];
+    const l2 = Math.hypot(d2[0], d2[1]);
+    if (l2 > 0.5) {
+      const n = [-d2[1] / l2 * r, d2[0] / l2 * r];
+      g.appendChild(el('polygon', { points: pts([[S[0] + n[0], S[1] + n[1]], [E[0] + n[0], E[1] + n[1]], [E[0] - n[0], E[1] - n[1]], [S[0] - n[0], S[1] - n[1]]]) }, style));
+    }
+    const facing = dot(dir, sc.cam.f) < 0 ? e : s;
+    g.appendChild(el('polygon', { points: pts(circlePoly(sc, facing, dir, r)) }, capStyle || style));
+  }
+
+  function chainGeometry(sc, fr, inst, th, lean) {
+    const r = radial(fr, th);
+    const a = rad(inst.incl);
+    const b = norm(add(mul(r, Math.sin(a)), mul(fr.A, Math.cos(a) * lean)));
+    const start = mul(r, R);
+    const segs = [];
+    let cur = start;
+    for (const p of inst.parts) {
+      const nxt = add(cur, mul(b, p.len));
+      segs.push({ s: cur, e: nxt, r: p.r });
+      cur = nxt;
+    }
+    const axisHit = inst.incl === 90 ? [0, 0, 0] : sub(start, mul(b, R / Math.sin(a)));
+    return { segs, b, start, axisHit };
+  }
+
+  function drawChain(svg, sc, fr, inst, th, lean, kind) {
+    const geo = chainGeometry(sc, fr, inst, th, lean);
+    const g = el('g', {}, kind === 'ghost' ? 'opacity:.62' : 'opacity:1');
+    const body = kind === 'ghost' ? 'fill: var(--accent); stroke: var(--accent-hi); stroke-width: 1' : 'fill: var(--surface-hi); stroke: var(--border-hi); stroke-width: 1';
+    const cap = kind === 'ghost' ? 'fill: var(--accent-hi); stroke: var(--accent-hi); stroke-width: 1' : 'fill: #4A5260; stroke: var(--border-hi); stroke-width: 1';
+    for (const s of geo.segs) cylinder(g, sc, s.s, s.e, s.r, body, cap);
+    return { g, behind: dot(geo.b, sc.cam.f) > 0, geo };
+  }
+
+  function render() {
+    const svg = document.getElementById('jigView');
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const sc = SCENES[state.view];
+    const fr = frame(sc);
+    const inst = INSTR[state.inst];
+
+    // grid hint
+    const grid = el('g', {}, 'stroke: #343A44; stroke-width: 1');
+    for (let x = 0; x <= 600; x += 40) grid.appendChild(el('line', { x1: x, y1: 0, x2: x, y2: 400 }));
+    for (let y = 0; y <= 400; y += 40) grid.appendChild(el('line', { x1: 0, y1: y, x2: 600, y2: y }));
+    svg.appendChild(grid);
+
+    const chains = state.placed.filter(p => p.view === state.view).map(p => drawChain(svg, sc, fr, INSTR[p.inst], p.theta, p.lean, 'placed'));
+    const ghost = drawChain(svg, sc, fr, inst, state.theta, state.lean, 'ghost');
+
+    // ticks
+    const ticksBack = el('g'), ticksFront = el('g');
+    for (let t = 0; t < 360; t += state.step) {
+      const r3 = radial(fr, t);
+      const p = proj(sc, mul(r3, R + 12));
+      const on = t === state.theta;
+      const c = el('circle', { cx: p[0], cy: p[1], r: on ? 3.4 : 1.8 }, on ? 'fill: var(--accent-hi)' : 'fill: var(--fg3)');
+      (dot(r3, sc.cam.f) > 0 ? ticksBack : ticksFront).appendChild(c);
+    }
+
+    svg.appendChild(ticksBack);
+    chains.filter(c => c.behind).forEach(c => svg.appendChild(c.g));
+    if (ghost.behind) svg.appendChild(ghost.g);
+
+    // pipe
+    const P0 = mul(fr.A, -L), P1 = mul(fr.A, L);
+    const S0 = proj(sc, P0), S1 = proj(sc, P1);
+    const d2 = [S1[0] - S0[0], S1[1] - S0[1]]; const l2 = Math.hypot(d2[0], d2[1]);
+    const n = [-d2[1] / l2 * R, d2[0] / l2 * R];
+    const defs = el('defs');
+    const lg = el('linearGradient', { id: 'pipeGrad', gradientUnits: 'userSpaceOnUse', x1: S0[0] + n[0], y1: S0[1] + n[1], x2: S0[0] - n[0], y2: S0[1] - n[1] });
+    [['0', '#56606F'], ['0.45', '#6B7586'], ['1', '#3A414C']].forEach(([o, c]) => lg.appendChild(el('stop', { offset: o, 'stop-color': c })));
+    defs.appendChild(lg); svg.appendChild(defs);
+    svg.appendChild(el('polygon', { points: pts([[S0[0] + n[0], S0[1] + n[1]], [S1[0] + n[0], S1[1] + n[1]], [S1[0] - n[0], S1[1] - n[1]], [S0[0] - n[0], S0[1] - n[1]]]) }, 'fill: url(#pipeGrad); stroke: #2A2F37; stroke-width: 1'));
+    const capEnd = dot(fr.A, sc.cam.f) < 0 ? P1 : P0;
+    svg.appendChild(el('polygon', { points: pts(circlePoly(sc, capEnd, fr.A, R, 40)) }, 'fill: #7B8597; stroke: #2A2F37; stroke-width: 1'));
+    // centre line
+    svg.appendChild(el('line', { x1: S0[0], y1: S0[1], x2: S1[0], y2: S1[1] }, 'stroke: #2A2F37; stroke-width: 1; stroke-dasharray: 12 4 2 4'));
+    // section ring
+    svg.appendChild(el('polygon', { points: pts(circlePoly(sc, [0, 0, 0], fr.A, R + 0.5, 48)) }, 'fill: none; stroke: var(--accent-hi); stroke-width: 1; stroke-dasharray: 3 3; opacity: .7'));
+
+    chains.filter(c => !c.behind).forEach(c => svg.appendChild(c.g));
+    if (!ghost.behind) svg.appendChild(ghost.g);
+    svg.appendChild(ticksFront);
+
+    // 45° axis back to the centre line
+    if (inst.incl !== 90) {
+      const a = proj(sc, ghost.geo.axisHit), s = proj(sc, ghost.geo.start);
+      svg.appendChild(el('line', { x1: a[0], y1: a[1], x2: s[0], y2: s[1] }, 'stroke: var(--accent-hi); stroke-width: 1.2; stroke-dasharray: 4 3'));
+      svg.appendChild(el('circle', { cx: a[0], cy: a[1], r: 3 }, 'fill: var(--accent-hi)'));
+    }
+
+    // pick marker
+    const pc = proj(sc, [0, 0, 0]);
+    const pick = el('g', {}, 'stroke: #FFFFFF; stroke-width: 1.2');
+    pick.appendChild(el('line', { x1: pc[0] - 7, y1: pc[1], x2: pc[0] + 7, y2: pc[1] }));
+    pick.appendChild(el('line', { x1: pc[0], y1: pc[1] - 7, x2: pc[0], y2: pc[1] + 7 }));
+    svg.appendChild(pick);
+
+    // labels
+    const t1 = el('text', { x: 14, y: 24 }, 'fill: var(--fg2); font: 12px var(--f-ui)');
+    t1.textContent = state.view === 'iso' ? 'Sloped, skewed pipe · 3D view' : 'Horizontal pipe · plan view from above';
+    svg.appendChild(t1);
+    const t2 = el('text', { x: 586, y: 388, 'text-anchor': 'end' }, 'fill: var(--accent-hi); font: 600 13px var(--f-ui)');
+    t2.textContent = inst.label + ' · ' + state.theta + '°' + (inst.incl !== 90 ? ' · 45°' : '');
+    svg.appendChild(t2);
+    const t3 = el('text', { x: 14, y: 388 }, 'fill: var(--fg2); font: 11px var(--f-ui)');
+    t3.textContent = 'Downstream →  (pipe draw direction)';
+    svg.appendChild(t3);
+
+    renderDial();
+    const nm = state.theta === 0 ? 'Up' : state.theta === 180 ? 'Down' : state.theta === 90 ? 'Right, looking downstream' : state.theta === 270 ? 'Left, looking downstream' : state.theta + '° from up, clockwise';
+    document.getElementById('degOut').textContent = state.theta + '°';
+    document.getElementById('degName').textContent = nm;
+    document.getElementById('leanRow').hidden = inst.incl === 90;
+    document.getElementById('leanTxt').textContent = state.lean > 0 ? 'Tip leans downstream' : 'Tip leans upstream';
+    document.getElementById('viewNote').textContent = state.degenerate
+      ? 'The pipe lies flat on screen here: the cursor can only pick the visible side. Use the dial for any other angle.'
+      : "Cursor angle is read around the pipe's cross-section as seen on screen.";
+  }
+
+  function renderDial() {
+    const svg = document.getElementById('dial');
+    while (svg.firstChild) svg.removeChild(svg.firstChild);
+    const cx = 75, cy = 75, r = 34;
+    svg.appendChild(el('circle', { cx, cy, r: 62 }, 'fill: #23272F; stroke: var(--border)'));
+    for (let t = 0; t < 360; t += state.step) {
+      const a = rad(t), on = t === state.theta;
+      const r1 = 50, r2 = on ? 60 : 56;
+      svg.appendChild(el('line', { x1: cx + r1 * Math.sin(a), y1: cy - r1 * Math.cos(a), x2: cx + r2 * Math.sin(a), y2: cy - r2 * Math.cos(a) }, on ? 'stroke: var(--accent-hi); stroke-width: 2.5' : 'stroke: var(--fg3); stroke-width: 1'));
+    }
+    svg.appendChild(el('circle', { cx, cy, r }, 'fill: #5A6474; stroke: #2A2F37'));
+    svg.appendChild(el('circle', { cx, cy, r: r - 6 }, 'fill: #3A414C'));
+    const a = rad(state.theta);
+    svg.appendChild(el('line', { x1: cx + r * Math.sin(a), y1: cy - r * Math.cos(a), x2: cx + 47 * Math.sin(a), y2: cy - 47 * Math.cos(a) }, 'stroke: var(--accent); stroke-width: 9; stroke-linecap: butt'));
+    svg.appendChild(el('circle', { cx: cx + 47 * Math.sin(a), cy: cy - 47 * Math.cos(a), r: 6 }, 'fill: var(--accent-hi)'));
+    const up = el('text', { x: cx, y: 9, 'text-anchor': 'middle' }, 'fill: var(--fg2); font: 9px var(--f-ui)');
+    up.textContent = 'UP';
+    svg.appendChild(up);
+  }
+
+  function svgPoint(svg, evt) {
+    const p = svg.createSVGPoint(); p.x = evt.clientX; p.y = evt.clientY;
+    const m = svg.getScreenCTM(); if (!m) return [0, 0];
+    const q = p.matrixTransform(m.inverse()); return [q.x, q.y];
+  }
+
+  function angleFromCursor(m) {
+    const sc = SCENES[state.view], fr = frame(sc);
+    const pc = proj(sc, [0, 0, 0]);
+    const d = [m[0] - pc[0], m[1] - pc[1]];
+    const u = proj2(sc, fr.U), v = proj2(sc, fr.V);
+    const thin = Math.abs(dot(fr.A, sc.cam.f));
+    let th;
+    if (thin >= 0.2) {
+      const det = u[0] * v[1] - u[1] * v[0];
+      const a = (d[0] * v[1] - d[1] * v[0]) / det;
+      const b = (u[0] * d[1] - u[1] * d[0]) / det;
+      th = deg(Math.atan2(b, a));
+      state.degenerate = false;
+    } else {
+      const lu = Math.hypot(u[0], u[1]), lv = Math.hypot(v[0], v[1]);
+      const w = lu > lv ? u : v, base = lu > lv ? 0 : 90;
+      th = (d[0] * w[0] + d[1] * w[1]) >= 0 ? base : base + 180;
+      state.degenerate = true;
+    }
+    return wrap360(Math.round(wrap360(th) / state.step) * state.step);
+  }
+
+  const view = document.getElementById('jigView');
+  view.addEventListener('pointermove', e => { state.theta = angleFromCursor(svgPoint(view, e)); render(); });
+  view.addEventListener('click', e => {
+    state.theta = angleFromCursor(svgPoint(view, e));
+    state.placed.push({ view: state.view, inst: state.inst, theta: state.theta, lean: state.lean });
+    if (state.placed.length > 6) state.placed.shift();
+    document.getElementById('jigStatus').textContent = INSTR[state.inst].label + ' placed at ' + state.theta + '° (one undo step). Pick the next point, or Esc.';
+    render();
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { state.placed = []; document.getElementById('jigStatus').textContent = 'Stopped. Pick a point on a pipe to start again.'; render(); }
+  });
+  const dial = document.getElementById('dial');
+  dial.addEventListener('click', e => {
+    const m = svgPoint(dial, e);
+    state.theta = wrap360(Math.round(wrap360(deg(Math.atan2(m[0] - 75, -(m[1] - 75)))) / state.step) * state.step);
+    render();
+  });
+  document.getElementById('stepSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.step = +b.dataset.step;
+    state.theta = wrap360(Math.round(state.theta / state.step) * state.step);
+    [...e.currentTarget.children].forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+  document.getElementById('viewSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.view = b.dataset.view;
+    state.degenerate = state.view === 'plan';
+    [...e.currentTarget.children].forEach(x => x.classList.toggle('on', x === b));
+    render();
+  });
+  document.getElementById('jigList').addEventListener('click', e => {
+    const it = e.target.closest('.item'); if (!it) return;
+    state.inst = it.dataset.inst;
+    [...e.currentTarget.children].forEach(x => x.classList.toggle('sel', x === it));
+    render();
+  });
+  document.getElementById('flipBtn').addEventListener('click', () => { state.lean = -state.lean; render(); });
+  render();
+
+  /* ---------------- hedgehog ---------------- */
+  const hh = { angles: [0, 70, 180, 290], names: ['Top', 'Side', 'Bottom', 'Side'], drag: -1 };
+  const members = document.getElementById('hhMembers');
+  hh.angles.forEach((a, i) => {
+    const row = document.createElement('div');
+    row.className = 'mem-r';
+    row.innerHTML = '<span class="n">' + (i + 1) + '</span><div class="combo">TT 45° · ' + hh.names[i].toLowerCase() + '</div>' +
+      '<input id="hhA' + i + '" type="number" min="0" max="355" step="5" value="' + a + '" aria-label="Angle of member ' + (i + 1) + '">' +
+      '<div class="field num">45°</div><button class="icon-btn danger" type="button" title="Remove member">✕</button>';
+    members.appendChild(row);
+  });
+  members.addEventListener('input', e => {
+    const m = /^hhA(\d)$/.exec(e.target.id); if (!m) return;
+    const v = parseFloat(e.target.value);
+    if (!Number.isFinite(v)) return;
+    hh.angles[+m[1]] = wrap360(v);
+    renderHH(false);
+  });
+
+  function renderHH(syncInputs) {
+    const end = document.getElementById('hhEnd');
+    while (end.firstChild) end.removeChild(end.firstChild);
+    const cx = 125, cy = 125, r = 46;
+    end.appendChild(el('circle', { cx, cy, r: 112 }, 'fill: none; stroke: #343A44'));
+    for (let t = 0; t < 360; t += 15) {
+      const a = rad(t);
+      end.appendChild(el('line', { x1: cx + 104 * Math.sin(a), y1: cy - 104 * Math.cos(a), x2: cx + 112 * Math.sin(a), y2: cy - 112 * Math.cos(a) }, 'stroke: var(--fg3)'));
+    }
+    end.appendChild(el('circle', { cx, cy, r }, 'fill: #5A6474; stroke: #2A2F37'));
+    end.appendChild(el('circle', { cx, cy, r: r - 7 }, 'fill: #3A414C'));
+    end.appendChild(el('circle', { cx, cy, r: 3 }, 'fill: var(--fg)'));
+    hh.angles.forEach((t, i) => {
+      const a = rad(t);
+      const p1 = [cx + r * Math.sin(a), cy - r * Math.cos(a)], p2 = [cx + 98 * Math.sin(a), cy - 98 * Math.cos(a)];
+      end.appendChild(el('line', { x1: cx, y1: cy, x2: p1[0], y2: p1[1] }, 'stroke: var(--accent-hi); stroke-dasharray: 3 3'));
+      end.appendChild(el('line', { x1: p1[0], y1: p1[1], x2: p2[0], y2: p2[1] }, 'stroke: var(--accent); stroke-width: 8'));
+      const h = el('circle', { cx: p2[0], cy: p2[1], r: 9, 'data-i': i }, 'fill: var(--accent-hi); stroke: #fff; stroke-width: 1.5; cursor: grab');
+      end.appendChild(h);
+      const lab = el('text', { x: cx + 76 * Math.sin(a) + 12 * Math.cos(a), y: cy - 76 * Math.cos(a) + 12 * Math.sin(a) + 4, 'text-anchor': 'middle' }, 'fill: var(--fg); font: 600 11px var(--f-ui); pointer-events: none');
+      lab.textContent = t + '°';
+      end.appendChild(lab);
+    });
+    const up = el('text', { x: cx, y: 10, 'text-anchor': 'middle' }, 'fill: var(--fg2); font: 9px var(--f-ui)');
+    up.textContent = 'UP'; end.appendChild(up);
+
+    // side view: x along pipe, y up. depth = V component.
+    const side = document.getElementById('hhSide');
+    while (side.firstChild) side.removeChild(side.firstChild);
+    const ox = 120, oy = 130, Rs = 38, alpha = rad(45), chainLen = 95;
+    side.appendChild(el('rect', { x: 10, y: oy - Rs, width: 400, height: Rs * 2, rx: 3 }, 'fill: #4A5363; stroke: #2A2F37'));
+    side.appendChild(el('line', { x1: 10, y1: oy, x2: 410, y2: oy }, 'stroke: #22262D; stroke-dasharray: 12 4 2 4'));
+    const order = hh.angles.map((t, i) => ({ t, i, depth: Math.sin(rad(t)) })).sort((p, q) => p.depth - q.depth);
+    order.forEach(({ t, depth }) => {
+      const along = Math.cos(alpha), upc = Math.sin(alpha) * Math.cos(rad(t));
+      const tw = Rs / Math.sin(alpha);
+      const s = [ox + along * tw, oy - upc * tw];
+      const e = [ox + along * (tw + chainLen), oy - upc * (tw + chainLen)];
+      const front = depth <= 0;
+      side.appendChild(el('line', { x1: ox, y1: oy, x2: s[0], y2: s[1] }, 'stroke: var(--accent-hi); stroke-width: 1.2; stroke-dasharray: 4 3'));
+      side.appendChild(el('line', { x1: s[0], y1: s[1], x2: e[0], y2: e[1] }, front ? 'stroke: var(--accent); stroke-width: 8' : 'stroke: var(--accent-lo); stroke-width: 8; opacity: .8'));
+      side.appendChild(el('circle', { cx: e[0], cy: e[1], r: 9 }, front ? 'fill: var(--accent-hi)' : 'fill: var(--accent-lo)'));
+      const lab = el('text', { x: e[0] + 14, y: e[1] + 4 }, 'fill: var(--fg2); font: 11px var(--f-ui)');
+      lab.textContent = t + '°';
+      side.appendChild(lab);
+    });
+    side.appendChild(el('circle', { cx: ox, cy: oy, r: 4.5 }, 'fill: #fff'));
+    const c = el('text', { x: ox - 12, y: oy + 18, 'text-anchor': 'end' }, 'fill: var(--fg); font: 600 12px var(--f-ui)');
+    c.textContent = 'C'; side.appendChild(c);
+    const arc = el('path', { d: 'M ' + (ox + 52) + ' ' + oy + ' A 52 52 0 0 0 ' + (ox + 52 * Math.cos(alpha)) + ' ' + (oy - 52 * Math.sin(alpha)) }, 'fill: none; stroke: var(--fg2)');
+    side.appendChild(arc);
+    const at = el('text', { x: ox + 58, y: oy - 18 }, 'fill: var(--fg2); font: 11px var(--f-ui)');
+    at.textContent = '45°'; side.appendChild(at);
+    const dn = el('text', { x: 405, y: 240, 'text-anchor': 'end' }, 'fill: var(--fg2); font: 11px var(--f-ui)');
+    dn.textContent = 'downstream →'; side.appendChild(dn);
+
+    if (syncInputs) hh.angles.forEach((a, i) => { const inp = document.getElementById('hhA' + i); if (inp) inp.value = a; });
+  }
+  const end = document.getElementById('hhEnd');
+  end.addEventListener('pointerdown', e => {
+    const i = e.target.getAttribute && e.target.getAttribute('data-i');
+    if (i === null || i === undefined) return;
+    hh.drag = +i; end.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  end.addEventListener('pointermove', e => {
+    if (hh.drag < 0) return;
+    const m = svgPoint(end, e);
+    hh.angles[hh.drag] = wrap360(Math.round(wrap360(deg(Math.atan2(m[0] - 125, -(m[1] - 125)))) / 5) * 5);
+    renderHH(true);
+  });
+  const stopDrag = () => { hh.drag = -1; };
+  end.addEventListener('pointerup', stopDrag);
+  end.addEventListener('pointercancel', stopDrag);
+  renderHH(true);
+
+  /* ---------------- decisions ---------------- */
+  function mini(angles, note) {
+    const s = 64, c = 32, r = 11;
+    let out = '<svg class="opt-svg" width="' + s + '" height="' + s + '" viewBox="0 0 64 64" aria-hidden="true">';
+    out += '<circle cx="' + c + '" cy="' + c + '" r="' + r + '" style="fill:#5A6474;stroke:#2A2F37"/>';
+    angles.forEach(t => {
+      const a = rad(t);
+      out += '<line x1="' + (c + r * Math.sin(a)).toFixed(1) + '" y1="' + (c - r * Math.cos(a)).toFixed(1) + '" x2="' + (c + 28 * Math.sin(a)).toFixed(1) + '" y2="' + (c - 28 * Math.cos(a)).toFixed(1) + '" style="stroke:var(--accent-hi);stroke-width:4"/>';
+    });
+    if (note) out += '<text x="62" y="62" text-anchor="end" style="fill:var(--fg2);font:9px var(--f-ui)">' + note + '</text>';
+    return out + '</svg>';
+  }
+
+  const Q = [
+    { id: 'location', title: 'Where the tool lives', ctx: 'You suggested ModelessForms. Its 2025 project is net8 with WPF, so XAML would compile there. But it is a WinForms-era collection that also pulls in Data-SHARED, MEPUtils-SHARED, NLog and ExcelDataReader. A separate add-in is cleaner, hot-reloads on its own in DevReload, and gets its button on the Norsyn tab the same way the PCF exporter does. Use the comment box to correct any glossary word too.',
+      opts: [
+        { l: 'New add-in "Instruments" (Instruments-SHARED + Instruments-2025)', d: 'Own button on the Norsyn tab via [DevReloadButton], referenced from NorsynApps-2025.', rec: true },
+        { l: 'Inside ModelessForms', d: 'New folder in ModelessForms-SHARED, button from the ModelessForms ribbon.' },
+        { l: 'Inside MEPUtils, own folder and button', d: 'Shares the MEPUtils assembly and its dependencies.' }
+      ] },
+    { id: 'storage', title: 'Where profiles are stored', ctx: 'Profiles are JSON files. Colleagues can only share them if they read the same folder.',
+      opts: [
+        { l: 'Folder you choose in the panel; default %APPDATA%\\Norsyn\\Instruments\\Profiles', d: 'One file per profile. Point it at a shared drive and the whole team uses the same profiles.', rec: true },
+        { l: 'Fixed shared folder for everyone', d: 'For example under X:\\AutoCAD DRI - Revit\\. Tell me the path in the comments.' },
+        { l: 'One JSON file holding all profiles', d: 'Simpler to copy, harder to share or review one profile at a time.' }
+      ] },
+    { id: 'pipetype', title: 'Which pipe type makes the takeoff', ctx: 'Today the standard command uses fixed pipe types ("Stålrør, sømløse sockolet"), and the NN command asks for a schedule every time just to pick the matching _TAP pipe type. All seven NN schedules follow the same pattern: tap type = normal type + "_TAP".',
+      opts: [
+        { l: 'Rule per instrument: fixed pipe type, or "selected pipe\'s type + suffix"', d: 'NN instruments use "+ _TAP", so there is no schedule prompt any more. Standard instruments keep their fixed type.', rec: true },
+        { l: 'Keep asking at placement, like the NN schedule picker', d: 'A pick list of tap pipe types before each placement.' },
+        { l: 'One fixed takeoff pipe type per profile', d: 'Every instrument in a profile uses the same takeoff type.' }
+      ] },
+    { id: 'thermostud', title: 'How is the thermostud modelled?', ctx: 'A 45° chain needs a first part that can sit at 45° on the pipe. A Revit takeoff can only do that if its family allows an angle (an adjustable tap in the routing preferences). A free family placed on the pipe surface always works but is not connected to the pipe, which matters for the PCF export.',
+      opts: [
+        { l: 'Not sure: support both mount kinds, the profile picks', d: 'Connected angled takeoff where the family allows it, surface family otherwise. I test both in the spike.', rec: true },
+        { l: 'An adjustable tap family, connected to the pipe', d: 'Tell me the family name in the comments.' },
+        { l: 'A free family placed on the pipe surface, not connected', d: 'Tell me the family name in the comments.' }
+      ] },
+    { id: 'hedgehog', title: 'Hedgehog: what does "the sides are rotated 20°" mean?', ctx: 'Top and bottom are at 0° and 180°. The editor lets you set any angle anyway; this only sets the default in the seeded NN profile.',
+      opts: [
+        { l: 'Sides at 70° and 290° (20° above horizontal)', d: 'Both side transmitters tilt up towards the top one.', guess: true, svg: mini([0, 70, 180, 290]) },
+        { l: 'Sides at 110° and 250° (20° below horizontal)', d: 'Both side transmitters tilt down.', svg: mini([0, 110, 180, 250]) },
+        { l: 'Sides at 70° and 250° (turned 20° the same way)', d: 'The side pair is turned 20° around the pipe, like a rotated cross.', svg: mini([0, 70, 180, 250]) },
+        { l: 'Sides at 90° and 270°, each turned 20° about its own axis', d: 'Position is square; only the transmitter head is rotated (Roll 20°).', svg: mini([0, 90, 180, 270], 'roll 20°') }
+      ] },
+    { id: 'lean', title: 'Which way do 45° instruments lean?', ctx: 'The pipe draw direction is arbitrary and Revit flow direction is often unset, so "upstream" can\'t be read reliably from the model.',
+      opts: [
+        { l: 'Chosen while placing: Flip in the panel, the last choice is remembered', d: 'The preview shows the lean before you click.', rec: true },
+        { l: 'Always against the flow, read from the pipe\'s flow direction', d: 'Falls back to asking when the flow direction is unset.' },
+        { l: 'Always towards the pipe\'s draw direction', d: 'Predictable, but depends on how the pipe was drawn.' }
+      ] },
+    { id: 'angle0', title: 'What "remember the last angle" means on the next pipe', ctx: 'If the last instrument pointed straight up, the next one should too, even if the next pipe was drawn the other way or is vertical.',
+      opts: [
+        { l: 'Remember the world direction', d: 'Up stays up, east stays east. On a vertical pipe, "up" is meaningless, so 0° falls back to project north.', rec: true },
+        { l: 'Remember the angle number around the pipe', d: '60° on one pipe is 60° on the next; it can land on the other side if the pipe was drawn backwards.' },
+        { l: 'Always start at up', d: 'No memory; you turn it every time.' }
+      ] },
+    { id: 'spacing', title: 'How row spacing is measured', ctx: 'For groups like TT + PT + TI placed along the pipe.',
+      opts: [
+        { l: 'Centre to centre of the takeoffs on the pipe, in mm', d: 'Matches how the takeoffs are set out on the isometric.', rec: true },
+        { l: 'Free gap between the parts, in mm', d: 'Depends on each family\'s size.' },
+        { l: 'Each member\'s offset from the first, in mm', d: 'Absolute positions instead of steps.' }
+      ] },
+    { id: 'pipeop', title: 'The old "Pipe" operation (olet or tee stub at a chosen size)', ctx: 'It lives in the same switch today but places a branch pipe, not an instrument. Deleting the old files would drop it silently.',
+      opts: [
+        { l: 'Move it to its own small MEPUtils command, behaviour unchanged', d: 'Instruments stays about instruments; nothing is lost.', rec: true },
+        { l: 'Make it an item kind in Instruments ("Branch", size chosen when placing)', d: 'It would also gain the jig and any-angle placement.' },
+        { l: 'Drop it', d: 'Nobody uses it.' }
+      ] },
+    { id: 'addml', title: '"Add fittings to ML" (select a SpiroTop, add union and adapter)', ctx: 'Today a selected SpiroTop triggers a hard-coded union + adapter at its free end.',
+      opts: [
+        { l: 'General mount "continue from selected element": any chain can extend an existing part', d: 'The ML fittings become a normal instrument in the profile.', rec: true },
+        { l: 'Drop it', d: 'Not needed any more.' }
+      ] },
+    { id: 'planview', title: 'Jig in plan and elevation views', ctx: 'When the pipe lies flat on screen, you see its cross-section edge-on, so the cursor can\'t tell 0° from 180°. Try "Plan view" in the simulation above.',
+      opts: [
+        { l: 'Cursor picks the visible side; the panel dial sets any other angle', d: 'Works in every view. 3D views get the full cursor control.', rec: true },
+        { l: 'Allow placement in 3D views only', d: 'Simplest; the panel tells you to switch view.' },
+        { l: 'Knob mode: moving the mouse left and right turns the angle', d: 'Works in any view but feels less direct.' }
+      ] },
+    { id: 'repeat', title: 'After a placement', ctx: 'You mentioned the next placement remembers the last one, which suggests placing several in a row.',
+      opts: [
+        { l: 'Keep placing: the next pick starts at once, Esc stops', d: 'Like Revit\'s own placement tools.', rec: true },
+        { l: 'One placement per Place click', d: 'Back to the panel after each one.' }
+      ] },
+    { id: 'toolchain', title: 'C# 15 unions need the .NET 11 SDK for everyone who builds', ctx: 'Native unions are the latest tech and verified to work for net8 here. The cost: other people building this repo need the .NET 11 SDK (Visual Studio 2026). The alternative gives the same safety with any SDK, at the price of more code.',
+      opts: [
+        { l: 'Native C# 15 unions, SDK pinned in global.json', d: 'The build tells anyone without the SDK exactly what to install.', rec: true },
+        { l: 'Closed record hierarchies with an exhaustive Match method', d: 'Works with the .NET 8 SDK that other people may have now.' }
+      ] }
+  ];
+
+  const qs = document.getElementById('qs');
+  Q.forEach((q, qi) => {
+    const art = document.createElement('article');
+    art.className = 'q'; art.id = 'q-' + q.id;
+    let html = '<div class="q-head"><span class="q-n">' + (qi + 1) + '</span><h3>' + q.title + '</h3></div><p class="q-ctx">' + q.ctx + '</p><div class="opts" role="radiogroup" aria-label="' + q.title.replace(/"/g, '&quot;') + '">';
+    q.opts.forEach((o, oi) => {
+      const id = 'q-' + q.id + '-' + oi;
+      const badge = o.rec ? '<span class="badge">Recommended</span>' : o.guess ? '<span class="badge guess">My guess</span>' : '';
+      html += '<label class="opt" for="' + id + '"><input type="radio" id="' + id + '" name="q-' + q.id + '" value="' + oi + '"' + ((o.rec || o.guess) ? ' checked' : '') + '><span class="opt-b"><span class="opt-l">' + o.l + badge + '</span><span class="opt-d">' + o.d + '</span>' + (o.svg || '') + '</span></label>';
+    });
+    const oid = 'q-' + q.id + '-other';
+    html += '<label class="opt" for="' + oid + '"><input type="radio" id="' + oid + '" name="q-' + q.id + '" value="other"><span class="opt-b"><span class="opt-l">Other</span><span class="opt-d">Describe your own answer.</span></span></label>';
+    html += '<textarea id="' + oid + '-text" hidden placeholder="Your answer"></textarea></div>';
+    html += '<label class="cmt-l" for="q-' + q.id + '-cmt">Comments</label><textarea id="q-' + q.id + '-cmt" placeholder="Optional"></textarea>';
+    art.innerHTML = html;
+    qs.appendChild(art);
+    art.addEventListener('change', () => {
+      const other = art.querySelector('#' + oid);
+      art.querySelector('#' + oid + '-text').hidden = !other.checked;
+    });
+  });
+
+  function collate() {
+    const lines = ['Instruments tool: decisions', ''];
+    Q.forEach((q, qi) => {
+      const sel = document.querySelector('input[name="q-' + q.id + '"]:checked');
+      let ans = '(no answer)';
+      if (sel) {
+        if (sel.value === 'other') {
+          const t = document.getElementById('q-' + q.id + '-other-text').value.trim();
+          ans = 'Other: ' + (t || '(not filled in)');
+        } else {
+          const o = q.opts[+sel.value];
+          ans = o.l + (o.rec ? ' [my recommendation]' : o.guess ? ' [my guess]' : ' [changed from recommendation]');
+        }
+      }
+      lines.push((qi + 1) + '. ' + q.title);
+      lines.push('   Answer: ' + ans);
+      const c = document.getElementById('q-' + q.id + '-cmt').value.trim();
+      if (c) lines.push('   Comment: ' + c.replace(/\n/g, '\n            '));
+      lines.push('');
+    });
+    return lines.join('\n');
+  }
+
+  document.getElementById('collateBtn').addEventListener('click', () => {
+    const text = collate();
+    const out = document.getElementById('collateOut');
+    const msg = document.getElementById('copyMsg');
+    out.value = text;
+    const fallback = () => {
+      out.focus(); out.select();
+      let ok = false;
+      try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+      msg.textContent = ok ? 'Copied. Paste it into the chat.' : 'Select the text below and copy it with Ctrl+C.';
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(() => { msg.textContent = 'Copied. Paste it into the chat.'; }, fallback);
+    } else {
+      fallback();
+    }
+  });
+})();
+</script>

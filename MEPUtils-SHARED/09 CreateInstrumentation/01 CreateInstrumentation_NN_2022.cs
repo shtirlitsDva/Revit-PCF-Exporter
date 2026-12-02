@@ -1,4 +1,5 @@
-﻿using Autodesk.Revit.DB;
+﻿#if !REVIT2025 // Revit 2025 places instruments with the Instruments add-in (docs/instruments/SPEC.md, switch-over).
+using Autodesk.Revit.DB;
 using Autodesk.Revit.DB.Plumbing;
 using Autodesk.Revit.DB.Structure;
 using Autodesk.Revit.UI;
@@ -665,3 +666,5 @@ namespace MEPUtils.CreateInstrumentation
         }
     }
 }
+
+#endif

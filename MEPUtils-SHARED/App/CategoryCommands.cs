@@ -100,6 +100,9 @@ namespace MEPUtils.App
     }
 
     // ----------------------------------------------------------- Instrumentation
+#if !REVIT2025
+    // Revit 2025 places instruments with the Instruments add-in (docs/instruments/SPEC.md, switch-over); the older years
+    // keep the old commands until Instruments is built for them.
     [Transaction(TransactionMode.Manual)]
     [DevReloadButton(Text = "Create instrument", Tooltip = "Place instrumentation families along pipes.",
         Group = "Instrumentation", Panel = "MEP", Order = 120,
@@ -120,6 +123,28 @@ namespace MEPUtils.App
         public Result Execute(ExternalCommandData cData, ref string message, ElementSet elements)
             => WrapperResult.Run(ref message,
                 () => MEPUtils.CreateInstrumentation.StartCreatingInstrumentationNN.StartCreating(cData.Application));
+    }
+#endif
+
+    // Owner decision 9: the old "Pipe" operation of the two commands above, as its own command (behaviour unchanged).
+    [Transaction(TransactionMode.Manual)]
+    [DevReloadButton(Text = "Branch stub", Tooltip = "Place an olet or a tee stub on a pipe at a chosen size and direction.",
+        Group = "Instrumentation", Panel = "MEP", Order = 125)]
+    public class BranchStubCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData cData, ref string message, ElementSet elements)
+            => WrapperResult.Run(ref message,
+                () => MEPUtils.CreateInstrumentation.BranchStub.Start(cData.Application));
+    }
+
+    [Transaction(TransactionMode.Manual)]
+    [DevReloadButton(Text = "Branch stub (NN)", Tooltip = "Place a TEE or OLET/STUB-IN on a pipe, pipe types from an NN schedule.",
+        Group = "Instrumentation", Panel = "MEP", Order = 126)]
+    public class BranchStubNNCommand : IExternalCommand
+    {
+        public Result Execute(ExternalCommandData cData, ref string message, ElementSet elements)
+            => WrapperResult.Run(ref message,
+                () => MEPUtils.CreateInstrumentation.BranchStubNN.Start(cData.Application));
     }
 
     // ------------------------------------------------------------- Piping Systems

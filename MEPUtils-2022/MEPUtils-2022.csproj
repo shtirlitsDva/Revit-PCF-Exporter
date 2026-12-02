@@ -13,6 +13,8 @@
     <RootNamespace>MEPUtils</RootNamespace>
     <AssemblyName>MEPUtils</AssemblyName>
     <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <!-- C# 8: the shared code uses #nullable and string? (revit-shared-utilities-shared, MEPUtils-SHARED). -->
+    <LangVersion>8.0</LangVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>false</Deterministic>
   </PropertyGroup>
@@ -60,6 +62,7 @@
       <HintPath>..\packages\NLog.5.2.8\lib\net46\NLog.dll</HintPath>
     </Reference>
     <Reference Include="PresentationCore" />
+    <Reference Include="System.Xaml" />
     <Reference Include="PresentationFramework" />
     <Reference Include="RevitAPI">
       <HintPath>X:\Revit API\2022\RevitAPI.dll</HintPath>

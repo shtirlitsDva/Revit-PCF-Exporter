@@ -75,6 +75,7 @@
     <Style x:Key="Text.Heading" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="FontSize"   Value="13"/>
         <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
         <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
     </Style>
 
@@ -111,8 +112,14 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{StaticResource Radius.Control}"
-                            Padding="{TemplateBinding Padding}">
-                        <ContentPresenter/>
+                            Padding="{TemplateBinding Padding}" MaxWidth="420">
+                        <ContentPresenter>
+                            <ContentPresenter.Resources>
+                                <Style TargetType="{x:Type TextBlock}">
+                                    <Setter Property="TextWrapping" Value="Wrap"/>
+                                </Style>
+                            </ContentPresenter.Resources>
+                        </ContentPresenter>
                     </Border>
                 </ControlTemplate>
             </Setter.Value>
@@ -493,9 +500,33 @@
     </Style>
 
     <Style x:Key="Button.Icon" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
-        <Setter Property="Padding"  Value="0"/>
-        <Setter Property="Width"    Value="30"/>
-        <Setter Property="FontSize" Value="14"/>
+        <Setter Property="Foreground"  Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="Background"  Value="Transparent"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="FontWeight"  Value="Normal"/>
+        <Setter Property="Width"       Value="24"/>
+        <Setter Property="Height"      Value="24"/>
+        <Setter Property="Padding"     Value="0"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="bd" CornerRadius="3" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background"  Value="{DynamicResource Brush.Bg.SurfaceHi}"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
     </Style>
 
     <!-- ============================ COMBOBOX ============================ -->
@@ -649,6 +680,10 @@
         <Setter Property="Padding"         Value="2"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="ScrollViewer.HorizontalScrollBarVisibility" Value="Disabled"/>
+        <!-- Set as the container style (not only found implicitly), so a row removed from the
+             tree keeps it and WPF's default row style never binds to a list that is gone
+             (binding error 4 on regrouping). -->
+        <Setter Property="ItemContainerStyle" Value="{DynamicResource {x:Type ListBoxItem}}"/>
         <Setter Property="ScrollViewer.VerticalScrollBarVisibility" Value="Auto"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
@@ -679,6 +714,10 @@
         <Setter Property="Padding"    Value="8,5"/>
         <Setter Property="Margin"     Value="0,0,0,1"/>
         <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        <!-- Set both alignments here: the system default style binds them to the parent
+             ItemsControl, which logs a binding error for every container dropped when a
+             list is refilled. -->
+        <Setter Property="VerticalContentAlignment" Value="Center"/>
         <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
         <Setter Property="SnapsToDevicePixels" Value="True"/>
         <Setter Property="Template">
@@ -949,6 +988,395 @@
         <Setter Property="Stroke"          Value="{DynamicResource Brush.Accent.Hover}"/>
         <Setter Property="StrokeThickness" Value="2"/>
         <Setter Property="Fill"            Value="{DynamicResource Brush.Accent.Translucent}"/>
+    </Style>
+
+    <!-- ====== Added with the Instruments add-in (styles master did not have) ====== -->
+    <!-- ============================ COMBOBOX ============================ -->
+
+    <!-- A search box: the TextBox look plus a hint shown while it is empty. The hint text is the Tag:
+         <TextBox Style="{StaticResource TextBox.Search}" Tag="Search instruments"/>. -->
+    <Style x:Key="TextBox.Search" TargetType="{x:Type TextBox}" BasedOn="{StaticResource {x:Type TextBox}}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type TextBox}">
+                    <Border x:Name="bd" CornerRadius="3"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            SnapsToDevicePixels="True">
+                        <Grid>
+                            <TextBlock x:Name="hint" Text="{TemplateBinding Tag}" Margin="{TemplateBinding Padding}" Padding="2,0,0,0"
+                                       VerticalAlignment="Center" Foreground="{DynamicResource Brush.Text.Disabled}"
+                                       IsHitTestVisible="False" Visibility="Collapsed"/>
+                            <ScrollViewer x:Name="PART_ContentHost" Margin="{TemplateBinding Padding}"
+                                          VerticalAlignment="{TemplateBinding VerticalContentAlignment}" Focusable="False"/>
+                        </Grid>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Text" Value="">
+                            <Setter TargetName="hint" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Brush.BorderHi}"/>
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- A row surface that takes clicks everywhere (a Grid without a background lets clicks through its gaps). -->
+    <Style x:Key="Grid.HitArea" TargetType="{x:Type Grid}">
+        <Setter Property="Background" Value="Transparent"/>
+    </Style>
+
+    <!-- The frame of a popup list (the editor's search pickers). -->
+    <Style x:Key="Panel.Popup" TargetType="{x:Type Border}">
+        <Setter Property="Background"      Value="{DynamicResource Brush.Bg.Panel}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.BorderHi}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="3"/>
+    </Style>
+
+    <!-- Group header inside a grouped list or dropdown (the family picker's categories). -->
+    <Style x:Key="Text.GroupHeader" TargetType="{x:Type TextBlock}">
+        <Setter Property="Foreground"   Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="Background"   Value="{DynamicResource Brush.Bg.SurfaceLo}"/>
+        <Setter Property="FontSize"     Value="10.5"/>
+        <Setter Property="Padding"      Value="10,4"/>
+        <Setter Property="TextOptions.TextFormattingMode" Value="Ideal"/>
+    </Style>
+
+    <!-- ============================ LISTBOX ============================ -->
+
+    <Style x:Key="ListBoxItem.Dimmable" TargetType="{x:Type ListBoxItem}" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+        <Style.Triggers>
+            <DataTrigger Binding="{Binding IsAvailable}" Value="False">
+                <Setter Property="Opacity" Value="0.55"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ============================ CHECKBOX / RADIOBUTTON ============================ -->
+
+    <Style TargetType="{x:Type CheckBox}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="Cursor"     Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type CheckBox}">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <Border x:Name="box" Width="14" Height="14" CornerRadius="2" BorderThickness="1" VerticalAlignment="Center"
+                                Background="{DynamicResource Brush.Bg.Surface}" BorderBrush="{DynamicResource Brush.BorderHi}">
+                            <Path x:Name="mark" Data="M 2 6 L 5 9 L 10 3" Stroke="{DynamicResource Brush.Accent.Fg}"
+                                  StrokeThickness="1.8" Visibility="Collapsed"/>
+                        </Border>
+                        <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="box" Property="Background"  Value="{DynamicResource Brush.Accent}"/>
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Brush.Accent}"/>
+                            <Setter TargetName="mark" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="box" Property="BorderBrush" Value="{DynamicResource Brush.Accent.Hover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <Style TargetType="{x:Type RadioButton}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="Cursor"     Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <StackPanel Orientation="Horizontal" Background="Transparent">
+                        <Grid Width="13" Height="13" VerticalAlignment="Center">
+                            <Ellipse x:Name="ring" Fill="{DynamicResource Brush.Bg.Surface}" Stroke="{DynamicResource Brush.BorderHi}"/>
+                            <Ellipse x:Name="dot" Width="7" Height="7" Fill="{DynamicResource Brush.Accent.Hover}" Visibility="Collapsed"/>
+                        </Grid>
+                        <ContentPresenter Margin="7,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="ring" Property="Stroke" Value="{DynamicResource Brush.Accent}"/>
+                            <Setter TargetName="dot" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="ring" Property="Stroke" Value="{DynamicResource Brush.Accent.Hover}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================ SEGMENTED CONTROL ============================ -->
+    <!-- A row of mutually exclusive choices (snap step 5/10/15/45/90, Row | Hedgehog):
+         RadioButtons with Style="{StaticResource Segment}" inside a Border with
+         Style="{StaticResource SegmentHost}". -->
+
+    <Style x:Key="SegmentHost" TargetType="{x:Type Border}">
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="3"/>
+        <Setter Property="HorizontalAlignment" Value="Left"/>
+        <Setter Property="SnapsToDevicePixels" Value="True"/>
+    </Style>
+
+    <Style x:Key="Segment" TargetType="{x:Type RadioButton}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="Background" Value="{DynamicResource Brush.Bg.Surface}"/>
+        <Setter Property="MinWidth"   Value="34"/>
+        <Setter Property="Height"     Value="24"/>
+        <Setter Property="Padding"    Value="8,0"/>
+        <Setter Property="Cursor"     Value="Hand"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type RadioButton}">
+                    <Border x:Name="bd" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}"
+                            BorderBrush="{DynamicResource Brush.Border}" BorderThickness="0,0,1,0">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Brush.Bg.SurfaceHi}"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Brush.Accent}"/>
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Fg}"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================ BUTTON VARIANTS ============================ -->
+
+    <!-- Secondary action: slate fill (Edit…, Revert, Flip, New, Duplicate…). -->
+    <Style x:Key="Button.Secondary" TargetType="{x:Type Button}" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Foreground"  Value="{DynamicResource Brush.Text.Primary}"/>
+        <Setter Property="Background"  Value="{DynamicResource Brush.Bg.Surface}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border}"/>
+        <Setter Property="FontWeight"  Value="Normal"/>
+        <Setter Property="Padding"     Value="10,3"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type Button}">
+                    <Border x:Name="bd" CornerRadius="3" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Margin="{TemplateBinding Padding}"/>
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="bd" Property="Background"  Value="{DynamicResource Brush.Bg.SurfaceHi}"/>
+                            <Setter TargetName="bd" Property="BorderBrush" Value="{DynamicResource Brush.BorderHi}"/>
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="bd" Property="Background" Value="{DynamicResource Brush.Bg.SurfaceLo}"/>
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Disabled}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- ============================ TEXT ROLES ============================ -->
+
+    <!-- Small helper text under a field. -->
+    <Style x:Key="Text.Hint" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground"   Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="FontSize"     Value="11"/>
+        <Setter Property="TextWrapping" Value="Wrap"/>
+    </Style>
+
+    <!-- Field label ("Profile", "Snap step"). -->
+    <Style x:Key="Text.Label" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground"        Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="FontSize"          Value="11"/>
+        <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+
+    <!-- Section header: small, semibold, accent; write the text in capitals. -->
+    <Style x:Key="Text.Section" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Accent.Hover}"/>
+        <Setter Property="FontSize"   Value="11"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+        <Setter Property="Margin"     Value="0,6,0,4"/>
+    </Style>
+
+    <!-- List row title and detail (instrument name, chain text). -->
+    <Style x:Key="Text.ItemTitle" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontWeight"   Value="SemiBold"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style x:Key="Text.ItemDetail" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground"   Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="FontSize"     Value="10.5"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- Big number readout (the jig's angle). -->
+    <Style x:Key="Text.Readout" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize"   Value="30"/>
+        <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style x:Key="Text.Ok" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="Foreground" Value="{DynamicResource Brush.Ok}"/>
+    </Style>
+
+    <!-- Monospace for file paths and family type names. -->
+    <Style x:Key="Text.Mono" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontFamily"   Value="Consolas"/>
+        <Setter Property="FontSize"     Value="11"/>
+        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+
+    <!-- ============================ STATUS LINES ============================ -->
+    <!-- Border + TextBlock pair: Style="{StaticResource Status.Warn}" on the Border; the text
+         colour follows via TextElement.Foreground. -->
+
+    <Style x:Key="Status.Info" TargetType="{x:Type Border}">
+        <Setter Property="Background"      Value="{DynamicResource Brush.Bg.Panel}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="3"/>
+        <Setter Property="Padding"         Value="8,6"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="TextElement.FontSize"   Value="11.5"/>
+    </Style>
+    <Style x:Key="Status.Warn" TargetType="{x:Type Border}" BasedOn="{StaticResource Status.Info}">
+        <Setter Property="Background"  Value="{DynamicResource Brush.Warn.Bg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warn.Border}"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Warn}"/>
+    </Style>
+    <Style x:Key="Status.Ok" TargetType="{x:Type Border}" BasedOn="{StaticResource Status.Info}">
+        <Setter Property="Background"  Value="{DynamicResource Brush.Ok.Bg}"/>
+        <Setter Property="BorderBrush" Value="{DynamicResource Brush.Ok.Border}"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Ok}"/>
+    </Style>
+
+    <!-- A status line whose DataContext is a view model's status object with a Kind (Info | Warn | Ok)
+         and a Text: <Border Style="{StaticResource Status}" DataContext="{Binding Status}"><TextBlock Text="{Binding Text}"/></Border>.
+         The colours follow Kind, so a view never picks Status.Warn/Ok itself. -->
+    <Style x:Key="Status" TargetType="{x:Type Border}" BasedOn="{StaticResource Status.Info}">
+        <Style.Triggers>
+            <!-- Nothing to say: no empty box. (A local Visibility on the Border would override this; wrap it instead.) -->
+            <DataTrigger Binding="{Binding Text}" Value="">
+                <Setter Property="Visibility" Value="Collapsed"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Warn">
+                <Setter Property="Background"  Value="{DynamicResource Brush.Warn.Bg}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Warn.Border}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Warn}"/>
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Kind}" Value="Ok">
+                <Setter Property="Background"  Value="{DynamicResource Brush.Ok.Bg}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource Brush.Ok.Border}"/>
+                <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Ok}"/>
+            </DataTrigger>
+        </Style.Triggers>
+    </Style>
+
+    <!-- ============================ CONVERTERS ============================ -->
+
+    <!-- Visibility="{Binding ShowLean, Converter={StaticResource BoolToVisibility}}". For the opposite, the view
+         model exposes the negated bool (e.g. IsIdle next to IsActive). -->
+    <BooleanToVisibilityConverter x:Key="BoolToVisibility"/>
+
+    <!-- ============================ PANELS AND TAGS ============================ -->
+
+    <!-- A framed area on the window ground (list panes, sketches, the dial area). -->
+    <Style x:Key="Panel.Section" TargetType="{x:Type Border}">
+        <Setter Property="Background"      Value="{DynamicResource Brush.Bg.Panel}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Border}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="CornerRadius"    Value="3"/>
+        <Setter Property="Padding"         Value="8"/>
+    </Style>
+
+    <!-- Instrument monogram (PT, TT…): filled in the Instrumentation category colour. -->
+    <Style x:Key="Tag.Instrument" TargetType="{x:Type Border}">
+        <Setter Property="Background"   Value="{DynamicResource Brush.Category.Instrumentation}"/>
+        <Setter Property="CornerRadius" Value="3"/>
+        <Setter Property="MinWidth"     Value="34"/>
+        <Setter Property="Height"       Value="22"/>
+        <Setter Property="Padding"      Value="4,0"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Accent.Fg}"/>
+        <Setter Property="TextElement.FontWeight" Value="Bold"/>
+        <Setter Property="TextElement.FontSize"   Value="10.5"/>
+    </Style>
+
+    <!-- Group monogram (ROW, HH): outlined. -->
+    <Style x:Key="Tag.Group" TargetType="{x:Type Border}" BasedOn="{StaticResource Tag.Instrument}">
+        <Setter Property="Background"      Value="Transparent"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Category.Instrumentation}"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Category.Instrumentation.Soft}"/>
+    </Style>
+
+    <!-- A side column of a multi-column window (the profile editor's profile and item lists). -->
+    <Style x:Key="Panel.Column" TargetType="{x:Type Border}">
+        <Setter Property="Background"      Value="{DynamicResource Brush.Bg.Panel}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Hairline}"/>
+        <Setter Property="BorderThickness" Value="0,0,1,0"/>
+        <Setter Property="Padding"         Value="10"/>
+    </Style>
+
+    <!-- The bottom bar of a window: status, Revert, Save. -->
+    <Style x:Key="Panel.Footer" TargetType="{x:Type Border}">
+        <Setter Property="Background"      Value="{DynamicResource Brush.Bg.SurfaceLo}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Hairline}"/>
+        <Setter Property="BorderThickness" Value="0,1,0,0"/>
+        <Setter Property="Padding"         Value="12,8"/>
+    </Style>
+
+    <!-- Tables built from Grids (parts, members): a header row, body rows with hairlines, a read-only row. -->
+    <Style x:Key="Table.Header" TargetType="{x:Type Border}">
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Hairline}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding"         Value="8,5"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+        <Setter Property="TextElement.FontSize"   Value="10.5"/>
+    </Style>
+    <Style x:Key="Table.Row" TargetType="{x:Type Border}">
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Hairline}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding"         Value="8,4"/>
+    </Style>
+    <Style x:Key="Table.ReadOnlyRow" TargetType="{x:Type Border}" BasedOn="{StaticResource Table.Row}">
+        <Setter Property="Background" Value="{DynamicResource Brush.Bg.Window}"/>
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource Brush.Text.Secondary}"/>
+    </Style>
+    <!-- Inline area under a table row (a part's parameter overrides). -->
+    <Style x:Key="Table.Inset" TargetType="{x:Type Border}">
+        <Setter Property="Background"      Value="{DynamicResource Brush.Bg.Window}"/>
+        <Setter Property="BorderBrush"     Value="{DynamicResource Brush.Hairline}"/>
+        <Setter Property="BorderThickness" Value="0,0,0,1"/>
+        <Setter Property="Padding"         Value="42,6,8,6"/>
+    </Style>
+
+    <!-- The dimmed explanation next to a section heading ("baked into the instrument"). -->
+    <Style x:Key="Text.SectionNote" TargetType="{x:Type TextBlock}" BasedOn="{StaticResource Text.Label}">
+        <Setter Property="Margin" Value="10,6,0,4"/>
     </Style>
 
 </ResourceDictionary>

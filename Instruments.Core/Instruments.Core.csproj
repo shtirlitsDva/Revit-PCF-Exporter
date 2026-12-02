@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		Instruments core: the pure C# heart of the Instruments add-in. NO Revit reference, on purpose:
+		profile model (C# 15 unions), validation, geometry maths, JSON mapping, application services
+		behind ports, and the view models. Everything here is unit-tested in Instruments.Tests.
+		Spec: docs/instruments/SPEC.md.
+	-->
+	<PropertyGroup>
+		<TargetFramework>net8.0</TargetFramework>
+		<RootNamespace>Norsyn.Instruments</RootNamespace>
+		<AssemblyName>Norsyn.Instruments.Core</AssemblyName>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>enable</ImplicitUsings>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+	</PropertyGroup>
+	<ItemGroup>
+		<PackageReference Include="CSharpFunctionalExtensions" Version="3.7.0" />
+		<!-- Pinned exactly. 8.4.2 (not 8.4.0) because only 8.4.2's generator emits C# 15 partial properties.
+		     NorsynApps copies every add-in into one flat folder next to the PCF exporter's 8.4.0 copy; both
+		     packages ship assembly version 8.4.0.0, so either file satisfies both add-ins at runtime. -->
+		<PackageReference Include="CommunityToolkit.Mvvm" Version="[8.4.2]" />
+	</ItemGroup>
+	<ItemGroup>
+		<InternalsVisibleTo Include="Norsyn.Instruments.Tests" />
+	</ItemGroup>
+</Project>

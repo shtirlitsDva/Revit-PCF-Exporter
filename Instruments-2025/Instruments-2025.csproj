@@ -1,0 +1,64 @@
+<Project Sdk="Microsoft.NET.Sdk">
+	<!--
+		Instruments add-in for Revit 2025 (.NET 8). Revit-facing code + WPF views live in Instruments-SHARED;
+		the pure core (model, geometry, JSON, view models) is the Instruments.Core project.
+		Spec: docs/instruments/SPEC.md. Older Revit years are deferred until a client needs them.
+	-->
+	<PropertyGroup>
+		<TargetFramework>net8.0-windows</TargetFramework>
+		<UseWPF>true</UseWPF>
+		<!-- RevitAPI references the Windows Desktop System.Drawing/VisualBasic assemblies; without this they conflict (MSB3277). -->
+		<UseWindowsForms>true</UseWindowsForms>
+		<PlatformTarget>x64</PlatformTarget>
+		<Platform>x64</Platform>
+		<OutputType>Library</OutputType>
+		<RootNamespace>Norsyn.Instruments</RootNamespace>
+		<AssemblyName>Instruments</AssemblyName>
+		<LangVersion>latest</LangVersion>
+		<Nullable>enable</Nullable>
+		<ImplicitUsings>disable</ImplicitUsings>
+		<TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+		<AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+		<AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+		<CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+		<DefineConstants>$(DefineConstants);REVIT2025</DefineConstants>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Debug|x64'">
+		<OutputPath>bin\Debug\</OutputPath>
+		<DebugType>full</DebugType>
+	</PropertyGroup>
+	<PropertyGroup Condition="'$(Configuration)|$(Platform)' == 'Release|x64'">
+		<OutputPath>bin\Release\</OutputPath>
+		<DebugType>full</DebugType>
+	</PropertyGroup>
+	<ItemGroup>
+		<Reference Include="RevitAPI">
+			<HintPath>X:\Revit API\2025\RevitAPI.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+		<Reference Include="RevitAPIUI">
+			<HintPath>X:\Revit API\2025\RevitAPIUI.dll</HintPath>
+			<Private>False</Private>
+		</Reference>
+	</ItemGroup>
+	<ItemGroup>
+		<ProjectReference Include="..\Instruments.Core\Instruments.Core.csproj" />
+	</ItemGroup>
+	<!--
+		Only two files are taken from revit-shared-utilities-shared, linked rather than importing the whole
+		shared project (which would drag in its WinForms helpers): the ribbon attribute (matched BY NAME by
+		DevReload and the NorsynApps reflector) and the central dark theme loader with its two dictionaries.
+		The dictionaries keep the LogicalNames ThemeManager looks for.
+	-->
+	<ItemGroup>
+		<Compile Include="..\revit-shared-utilities-shared\01 Shared code\DevReloadButtonAttribute.cs" Link="Shared\DevReloadButtonAttribute.cs" />
+		<Compile Include="..\revit-shared-utilities-shared\02 Theme\ThemeManager.cs" Link="Shared\ThemeManager.cs" />
+		<EmbeddedResource Include="..\revit-shared-utilities-shared\02 Theme\Colors.xaml" Link="Shared\Colors.xaml">
+			<LogicalName>RevitShared.Colors.xaml</LogicalName>
+		</EmbeddedResource>
+		<EmbeddedResource Include="..\revit-shared-utilities-shared\02 Theme\Theme.xaml" Link="Shared\Theme.xaml">
+			<LogicalName>RevitShared.Theme.xaml</LogicalName>
+		</EmbeddedResource>
+	</ItemGroup>
+	<Import Project="..\Instruments-SHARED\Instruments-SHARED.projitems" Label="Shared" />
+</Project>

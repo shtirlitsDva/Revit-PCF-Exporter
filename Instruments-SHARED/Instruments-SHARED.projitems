@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <MSBuildAllProjects Condition="'$(MSBuildVersion)' == '' Or '$(MSBuildVersion)' &lt; '16.0'">$(MSBuildAllProjects);$(MSBuildThisFileFullPath)</MSBuildAllProjects>
+    <HasSharedItems>true</HasSharedItems>
+    <SharedGUID>7c124e4e-5162-4a49-b86f-450e27145b36</SharedGUID>
+  </PropertyGroup>
+  <PropertyGroup Label="Configuration">
+    <Import_RootNamespace>Norsyn.Instruments</Import_RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)App\InstrumentsApp.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)App\InstrumentsController.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Controls\AngleDial.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Controls\GroupSketches.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Controls\SearchPicker.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Controls\UiProblem.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\ChainBuilder.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\JigViews.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\NativeMethods.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\PipePicker.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitModelSource.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitPlacementSteps.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitDispatcher.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\RevitModel.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\Preview\PreviewCapture.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Revit\Preview\PreviewServer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Views\PlacePanelWindow.xaml.cs">
+      <DependentUpon>PlacePanelWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Views\ProfileEditorWindow.xaml.cs">
+      <DependentUpon>ProfileEditorWindow.xaml</DependentUpon>
+    </Compile>
+    <Compile Include="$(MSBuildThisFileDirectory)UI\Views\ConfirmWindow.xaml.cs">
+      <DependentUpon>ConfirmWindow.xaml</DependentUpon>
+    </Compile>
+  </ItemGroup>
+  <ItemGroup>
+    <Page Include="$(MSBuildThisFileDirectory)UI\Views\PlacePanelWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="$(MSBuildThisFileDirectory)UI\Views\ProfileEditorWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+    <Page Include="$(MSBuildThisFileDirectory)UI\Views\ConfirmWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+  </ItemGroup>
+</Project>

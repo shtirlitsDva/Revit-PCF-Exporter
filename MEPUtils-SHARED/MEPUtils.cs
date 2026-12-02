@@ -59,8 +59,14 @@ namespace MEPUtils
                 {3, PipeCreator.CreatePipeFromConnector },
                 {4, FlangeCreator.CreateFlangeForElements },
                 {5, TotalLineLength.TotalLineLengths },
+#if REVIT2025
+                // Instruments are placed with the Instruments add-in; the old commands' Pipe operation stays here.
+                {6, CreateInstrumentation.BranchStub.Start },
+                {7, CreateInstrumentation.BranchStubNN.Start },
+#else
                 {6, CreateInstrumentation.StartCreatingInstrumentation.StartCreating },
                 {7, CreateInstrumentation.StartCreatingInstrumentationNN.StartCreating },
+#endif
                 {8, SupportTools.SupportToolsMain.CallForm },
                 {9, MoveToDistance.MoveToDistance.Move },
                 {10, new CountWelds.CountWelds().CountWeldsMethod },
@@ -79,8 +85,13 @@ namespace MEPUtils
                 {3, "Create pipe from connector" },
                 {4, "Create flanges" },
                 {5, "Total length of lines" },
+#if REVIT2025
+                {6, "Branch stub" },
+                {7, "Branch stub NN" },
+#else
                 {6, "Create Instrument!" },
                 {7, "Crte Instr! NN" },
+#endif
                 {8, "Support tools menu" },
                 {9, "Move e to distance" },
                 {10, "(ctrl) Count welds" },
