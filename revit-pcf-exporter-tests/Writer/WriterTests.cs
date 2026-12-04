@@ -1,14 +1,39 @@
 using System;
+using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Text;
 
 using PcfExporter.Configuration;
+using PcfExporter.Output;
 using PcfExporter.Writer;
 
 using Xunit;
 
 namespace PcfExporter.Tests.Writer
 {
+    public class FileOutputWriterTests
+    {
+        [Theory]
+        [InlineData(OutputEncodingChoice.Ansi, "C6D8C5E6F8E5")]
+        [InlineData(OutputEncodingChoice.Utf8Bom, "EFBBBFC386C398C385C3A6C3B8C3A5")]
+        public void Write_UsesExpectedBytesForDanishLetters(OutputEncodingChoice encoding, string expectedHex)
+        {
+            string path = Path.GetTempFileName();
+
+            try
+            {
+                new FileOutputWriter().Write(path, new StringBuilder("ÆØÅæøå"), encoding);
+
+                Assert.Equal(Convert.FromHexString(expectedHex), File.ReadAllBytes(path));
+            }
+            finally
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
     public class PreambleTests
     {
         [Fact]

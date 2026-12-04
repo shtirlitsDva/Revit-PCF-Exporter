@@ -1,5 +1,8 @@
 #nullable enable
 using System;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Media.Imaging;
 
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
@@ -21,6 +24,16 @@ namespace PcfExporter.App
     {
         public Result OnStartup(UIControlledApplication application)
         {
+            Assembly assembly = typeof(App).Assembly;
+            // DevReload loads from a stream and supplies its own ribbon buttons.
+            if (string.IsNullOrEmpty(assembly.Location))
+                return Result.Succeeded;
+
+            const string panelName = "PCF Tools";
+            RibbonPanel panel = application.GetRibbonPanels().FirstOrDefault(existing => existing.Name == panelName)
+                ?? application.CreateRibbonPanel(panelName);
+            AddButton(panel, assembly, "PCFExporter", typeof(PcfExporterCommand));
+            AddButton(panel, assembly, "TAPConnection", typeof(TapsCommand));
             return Result.Succeeded;
         }
 
@@ -28,6 +41,27 @@ namespace PcfExporter.App
         {
             PcfWindowController.Shutdown();
             return Result.Succeeded;
+        }
+
+        private static void AddButton(RibbonPanel panel, Assembly assembly, string name, Type command)
+        {
+            if (panel.GetItems().Any(item => item.Name == name))
+                return;
+
+            var definition = command.GetCustomAttribute<DevReloadButtonAttribute>()
+                ?? throw new InvalidOperationException($"Ribbon metadata is missing for {command.Name}.");
+            panel.AddItem(new PushButtonData(name, definition.Text ?? command.Name, assembly.Location, command.FullName)
+            {
+                ToolTip = definition.Tooltip,
+                Image = LoadIcon(assembly, definition.Icon16),
+                LargeImage = LoadIcon(assembly, definition.Icon32)
+            });
+        }
+
+        private static BitmapSource? LoadIcon(Assembly assembly, string? name)
+        {
+            using var stream = assembly.GetManifestResourceStream($"PCF_Exporter.{name}");
+            return stream == null ? null : BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
         }
     }
 

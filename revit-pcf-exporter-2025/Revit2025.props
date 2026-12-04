@@ -1,0 +1,17 @@
+<Project>
+  <PropertyGroup>
+    <_RevitProgramFiles Condition="'$(ProgramW6432)' != ''">$(ProgramW6432)</_RevitProgramFiles>
+    <_RevitProgramFiles Condition="'$(_RevitProgramFiles)' == ''">$(ProgramFiles)</_RevitProgramFiles>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <_Revit2025Install>$(_RevitProgramFiles)\Autodesk\Revit 2025</_Revit2025Install>
+    <Revit2025ApiDirectory Condition="'$(Revit2025ApiDirectory)' == '' And Exists('$(_Revit2025Install)\RevitAPI.dll') And Exists('$(_Revit2025Install)\RevitAPIUI.dll')">$(_Revit2025Install)</Revit2025ApiDirectory>
+    <Revit2025ApiDirectory Condition="'$(Revit2025ApiDirectory)' == ''">X:\Revit API\2025</Revit2025ApiDirectory>
+
+    <!-- Revit 2025.5 changed runtimes. Use the same API directory to select references and the target framework. -->
+    <_Revit2025RuntimeConfig>$(Revit2025ApiDirectory)\RevitAPI.runtimeconfig.json</_Revit2025RuntimeConfig>
+    <Revit2025TargetFramework Condition="'$(Revit2025TargetFramework)' == '' And Exists('$(_Revit2025RuntimeConfig)') And $([System.IO.File]::ReadAllText('$(_Revit2025RuntimeConfig)').Contains('&quot;net10.0&quot;'))">net10.0-windows</Revit2025TargetFramework>
+    <Revit2025TargetFramework Condition="'$(Revit2025TargetFramework)' == ''">net8.0-windows</Revit2025TargetFramework>
+  </PropertyGroup>
+</Project>

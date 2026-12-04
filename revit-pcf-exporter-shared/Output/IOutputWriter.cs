@@ -12,11 +12,17 @@ namespace PcfExporter.Output
 
     public sealed class FileOutputWriter : IOutputWriter
     {
+#if NETFRAMEWORK
+        private static readonly Encoding Windows1252 = Encoding.GetEncoding(1252);
+#else
+        private static readonly Encoding Windows1252 = CodePagesEncodingProvider.Instance.GetEncoding(1252);
+#endif
+
         public void Write(string fullPath, StringBuilder content, OutputEncodingChoice encoding)
         {
             Encoding enc = encoding == OutputEncodingChoice.Utf8Bom
                 ? Encoding.UTF8
-                : Encoding.Default;
+                : Windows1252;
 
             using (var w = new System.IO.StreamWriter(fullPath, false, enc))
             {

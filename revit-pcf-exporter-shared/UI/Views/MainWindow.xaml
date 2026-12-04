@@ -164,7 +164,7 @@
                                 </GroupBox>
                                 <GroupBox Header="Output encoding" Margin="0,0,4,8">
                                     <StackPanel Margin="4">
-                                        <RadioButton Content="ANSI (system default)" GroupName="Encoding" Margin="4"
+                                        <RadioButton Content="ANSI (Windows-1252)" GroupName="Encoding" Margin="4"
                                                      IsChecked="{Binding OutputEncoding, Converter={StaticResource EnumToBool}, ConverterParameter=Ansi}"/>
                                         <RadioButton Content="UTF-8 with BOM" GroupName="Encoding" Margin="4"
                                                      IsChecked="{Binding OutputEncoding, Converter={StaticResource EnumToBool}, ConverterParameter=Utf8Bom}"/>

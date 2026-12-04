@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+	<Import Project="Revit2025.props" />
 	<PropertyGroup>
-		<TargetFramework>net8.0-windows</TargetFramework>
+		<TargetFramework>$(Revit2025TargetFramework)</TargetFramework>
 		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
 		<UseWindowsForms>true</UseWindowsForms>
 		<UseWPF>true</UseWPF>
@@ -44,11 +45,11 @@
 	</PropertyGroup>
 	<ItemGroup>
 		<Reference Include="RevitAPI">
-			<HintPath>X:\Revit API\2025\RevitAPI.dll</HintPath>
+			<HintPath>$(Revit2025ApiDirectory)\RevitAPI.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
 		<Reference Include="RevitAPIUI">
-			<HintPath>X:\Revit API\2025\RevitAPIUI.dll</HintPath>
+			<HintPath>$(Revit2025ApiDirectory)\RevitAPIUI.dll</HintPath>
 			<Private>False</Private>
 		</Reference>
 	</ItemGroup>
